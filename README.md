@@ -1,50 +1,35 @@
-# 🚀 Welcome to Project & Portfolio!
-
-This repository will be used to keep track of research and development conducted in this class. Follow the instructions below to get started.
-cos
-### Getting Started
-
-**1.** Review the [About](./docs/01_about/README.md) README and all of the links it provides.
-
-**2.** Review the documentation and [Getting Started](./docs/02_getting_started/README.md) steps in this repository's docs folder.
-
-**3.** Attend the first Live Lecture to see a live setup demo. If you are unable to attend, make sure to watch the archive.
-
-### Next Steps...
-
-After completing the above steps, feel free to begin updating this readme where indicated below. Remember to update this document each week to receive proper credit for the weekly Milestone assignment.
-
-<br>
-
-> ❗️ &nbsp; Now that you have read to this point, go ahead and delete this sentence and everything above it.
-
-<br>
-
 # Project & Portfolio 1
 
-### Student First & Last Name
+### Tyler Hall
 
-Hello my name is [enter name]. I am a student from [where are you from?]. The purpose of this repository is to practice development using version control. This work will help me begin to build a portfolio of skills and accomplishment that can be shared in the future.
-
-<br>
+Hello my name is Tyler Hall. I am a student from Kansas City. The purpose of this repository is to practice development using version control. This work will help me begin to build a portfolio of skills and accomplishment that can be shared in the future.
 
 ## 📢 &nbsp; Weekly Stand Up
 
 Each week I will summarize my milestone activity and progress by writing a stand-up. A stand-up is meant to be a succinct update on how things are going. Use these prompts as a guide on what to write about:
 
 ⚙️ Overview - What I worked on this past week
-<br>
 🌵 Challenges - What problems did I have & how I'm addressing them
-<br>
 🏆 Accomplishments - What is something I "leveled up" on this week
-<br>
 🔮 Next Steps - What I plan to prioritize and do next
-
-<br>
 
 ### Week 1
 
-Replace this paragraph with your stand up for this week. Use the prompts above to summarize your most recent milestone activity and work.
+### ⚙️ Overview
+
+Planned the core gameplay mechanics for Brew & Bloom, established the initial class structure, and worked on implementing the main menu and reusable input validation.
+
+### 🌵 Challenges
+
+Determining how to create an engaging management simulator within the limitations of a console application. I addressed this by planning a station-based interface with separate screens for gardening, brewing, inventory, and customer orders.
+
+### 🏆 Accomplishments
+
+Improved my understanding of software architecture by separating application logic, rendering, and input handling into dedicated classes rather than relying on `main.cpp`.
+
+### 🔮 Next Steps
+
+Implement ingredient definitions, inventory management, and the gardening system, including planting, growth, and harvesting mechanics.
 
 ### Week 2
 
