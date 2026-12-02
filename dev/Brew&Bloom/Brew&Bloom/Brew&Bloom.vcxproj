@@ -200,7 +200,7 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="Brew&amp;Bloom.cpp" />
+    <ClCompile Include="main.cpp" />
     <ClCompile Include="InputManager.cpp" />
     <ClCompile Include="ShopManager.cpp" />
     <ClCompile Include="ShopRenderer.cpp" />
