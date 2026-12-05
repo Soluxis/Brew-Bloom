@@ -202,6 +202,7 @@
   <ItemGroup>
     <ClCompile Include="GameData.cpp" />
     <ClCompile Include="Ingredient.cpp" />
+    <ClCompile Include="Inventory.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="InputManager.cpp" />
     <ClCompile Include="ShopManager.cpp" />
@@ -211,6 +212,7 @@
     <ClInclude Include="GameData.h" />
     <ClInclude Include="Ingredient.h" />
     <ClInclude Include="InputManager.h" />
+    <ClInclude Include="Inventory.h" />
     <ClInclude Include="ShopManager.h" />
     <ClInclude Include="ShopRenderer.h" />
   </ItemGroup>
