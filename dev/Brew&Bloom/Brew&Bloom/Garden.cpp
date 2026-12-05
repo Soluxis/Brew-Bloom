@@ -107,6 +107,58 @@ bool Garden::PlantSeed(
     return true;
 }
 
+// ========================================
+// HARVEST CROP
+// ========================================
+
+bool Garden::HarvestCrop(
+    int plotId,
+    const GameData& gameData,
+    Inventory& inventory
+)
+{
+    GardenPlot* plot = FindPlot(plotId);
+
+    // Validate plot
+    if (plot == nullptr || plot->IsEmpty())
+    {
+        return false;
+    }
+
+    // Retrieve ingredient definition
+    const Ingredient* ingredient =
+        gameData.GetIngredient(
+            plot->GetIngredientId()
+        );
+
+    if (ingredient == nullptr)
+    {
+        return false;
+    }
+
+    // Check crop maturity
+    if (!plot->IsMature(
+        ingredient->GetGrowthTime()
+    ))
+    {
+        return false;
+    }
+
+    // Add harvested ingredients to inventory
+    if (!inventory.AddIngredients(
+        ingredient->GetId(),
+        ingredient->GetHarvestYield()
+    ))
+    {
+        return false;
+    }
+
+    // Clear the harvested plot
+    plot->Reset();
+
+    return true;
+}
+
 
 // ========================================
 // UPDATE PLANT GROWTH

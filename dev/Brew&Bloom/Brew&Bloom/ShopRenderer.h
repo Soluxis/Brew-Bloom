@@ -87,4 +87,9 @@ public:
         const Inventory& inventory,
         int plotId
     ) const;
+
+    void ShowHarvestSelection(
+        const Garden& garden,
+        const GameData& gameData
+    ) const;
 };

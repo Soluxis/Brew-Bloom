@@ -141,13 +141,28 @@ void ShopManager::ShopLoop()
             atGarden
         );
 
-        int maximumChoice =
-            (atStorage || atGarden) ? 6 : 5;
+        // Determine available menu options
+        int maximumChoice = 5;
+
+        if (atStorage)
+        {
+            maximumChoice = 6;
+        }
+        else if (atGarden)
+        {
+            maximumChoice = 7;
+        }
 
         int choice = InputManager::GetMenuChoice(
             0,
             maximumChoice
         );
+
+        // Handle closed input stream
+        if (std::cin.eof() || std::cin.fail())
+        {
+            return;
+        }
 
         switch (choice)
         {
@@ -183,6 +198,14 @@ void ShopManager::ShopLoop()
 
             break;
 
+        case 7:
+            if (atGarden)
+            {
+                HarvestCrop();
+            }
+
+            break;
+
         case 0:
             mRenderer.ShowExitConfirmation();
 
@@ -195,7 +218,6 @@ void ShopManager::ShopLoop()
         }
     }
 }
-
 
 // ========================================
 // RENDER CURRENT STATION
@@ -587,6 +609,186 @@ void ShopManager::PlantSeed()
     {
         mRenderer.ShowMessage(
             "Unable to plant the selected seed."
+        );
+    }
+
+    InputManager::WaitForEnter();
+}
+
+// ========================================
+// HARVEST CROP
+// ========================================
+
+void ShopManager::HarvestCrop()
+{
+    // Check available time
+    if (!CanAdvanceTime(HARVEST_TIME))
+    {
+        mRenderer.ShowMessage(
+            "There is not enough time left to harvest!"
+        );
+
+        InputManager::WaitForEnter();
+        return;
+    }
+
+    // Check for mature crops
+    if (mGarden.GetMaturePlotCount(mGameData) == 0)
+    {
+        mRenderer.ShowMessage(
+            "There are no crops ready to harvest!"
+        );
+
+        InputManager::WaitForEnter();
+        return;
+    }
+
+
+    // ========================================
+    // SELECT CROP
+    // ========================================
+
+    mRenderer.ClearScreen();
+
+    mRenderer.ShowShopHeader(
+        mDay,
+        mCurrentTime,
+        mShopLevel,
+        mGold
+    );
+
+    mRenderer.ShowHarvestSelection(
+        mGarden,
+        mGameData
+    );
+
+    int plotId = InputManager::GetMenuChoice(
+        0,
+        mGarden.GetPlotCount()
+    );
+
+    if (plotId == 0)
+    {
+        return;
+    }
+
+
+    // ========================================
+    // VALIDATE CROP
+    // ========================================
+
+    const GardenPlot* plot =
+        mGarden.GetPlot(plotId);
+
+    if (plot == nullptr || plot->IsEmpty())
+    {
+        mRenderer.ShowMessage(
+            "There is nothing planted in that plot!"
+        );
+
+        InputManager::WaitForEnter();
+        return;
+    }
+
+    const Ingredient* ingredient =
+        mGameData.GetIngredient(
+            plot->GetIngredientId()
+        );
+
+    if (ingredient == nullptr)
+    {
+        mRenderer.ShowMessage(
+            "Invalid ingredient definition."
+        );
+
+        InputManager::WaitForEnter();
+        return;
+    }
+
+    if (!plot->IsMature(
+        ingredient->GetGrowthTime()
+    ))
+    {
+        int remainingGrowth =
+            ingredient->GetGrowthTime() -
+            plot->GetGrowthProgress();
+
+        mRenderer.ShowMessage(
+            ingredient->GetName() +
+            " is not ready to harvest!"
+        );
+
+        mRenderer.ShowMessage(
+            std::to_string(remainingGrowth) +
+            " minutes of growth remaining."
+        );
+
+        InputManager::WaitForEnter();
+        return;
+    }
+
+
+    // ========================================
+    // COMPLETE HARVEST
+    // ========================================
+
+    if (mGarden.HarvestCrop(
+        plotId,
+        mGameData,
+        mInventory
+    ))
+    {
+        // Count mature crops after removing
+        // the harvested crop
+        int previousMatureCount =
+            mGarden.GetMaturePlotCount(mGameData);
+
+        // Advance time and grow remaining crops
+        AdvanceTime(HARVEST_TIME);
+
+        mRenderer.ShowMessage(
+            "Successfully harvested " +
+            std::to_string(
+                ingredient->GetHarvestYield()
+            ) +
+            " " +
+            ingredient->GetName() +
+            "!"
+        );
+
+        mRenderer.ShowMessage(
+            "Ingredients added to Storage."
+        );
+
+        mRenderer.ShowMessage(
+            "Plot " +
+            std::to_string(plotId) +
+            " is now available."
+        );
+
+        mRenderer.ShowMessage(
+            std::to_string(HARVEST_TIME) +
+            " minutes have passed."
+        );
+
+        // Notify player of newly mature crops
+        int newlyMature =
+            mGarden.GetMaturePlotCount(mGameData) -
+            previousMatureCount;
+
+        if (newlyMature > 0)
+        {
+            mRenderer.ShowMessage(
+                std::to_string(newlyMature) +
+                " additional crop(s) are now "
+                "ready to harvest!"
+            );
+        }
+    }
+    else
+    {
+        mRenderer.ShowMessage(
+            "Unable to harvest the selected crop."
         );
     }
 

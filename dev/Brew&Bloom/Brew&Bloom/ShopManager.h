@@ -29,6 +29,7 @@ private:
 
     // Action durations
     static constexpr int PLANT_TIME = 5;
+    static constexpr int HARVEST_TIME = 5;
     static constexpr int WAIT_TIME = 10;
 
     // Shop state
@@ -63,6 +64,7 @@ private:
 
     // Garden interactions
     void PlantSeed();
+    void HarvestCrop();
 
 public:
     ShopManager();

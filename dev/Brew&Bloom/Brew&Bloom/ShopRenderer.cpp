@@ -66,18 +66,21 @@ void ShopRenderer::ShowHowToPlay() const
     std::cout << "  Accept and fulfill customer orders.\n\n";
 
     std::cout << "  GARDEN\n";
-    std::cout << "  Plant seeds, grow crops, and harvest\n";
-    std::cout << "  ingredients for your potions.\n\n";
+    std::cout << "  Plant seeds in available garden plots.\n";
+    std::cout << "  Crops grow whenever time advances.\n";
+    std::cout << "  Harvest mature crops to receive ingredients.\n";
+    std::cout << "  Harvested plots become available again.\n\n";
 
     std::cout << "  BREWING\n";
     std::cout << "  Combine ingredients to create potions.\n\n";
 
     std::cout << "  STORAGE\n";
-    std::cout << "  View your seeds, ingredients, and\n";
-    std::cout << "  ingredient information.\n\n";
+    std::cout << "  View your seeds, harvested ingredients,\n";
+    std::cout << "  and ingredient information.\n\n";
 
     std::cout << "  TIME MANAGEMENT\n";
     std::cout << "  Planting a seed takes 5 minutes.\n";
+    std::cout << "  Harvesting a crop takes 5 minutes.\n";
     std::cout << "  Waiting advances time by 10 minutes.\n";
     std::cout << "  All planted crops grow simultaneously.\n";
     std::cout << "  Switching stations does not advance time.\n\n";
@@ -90,8 +93,9 @@ void ShopRenderer::ShowHowToPlay() const
     std::cout << "  Use numbered options to navigate.\n\n";
 
     std::cout << "  DEVELOPMENT NOTE:\n";
-    std::cout << "  Planting and plant growth are available.\n";
-    std::cout << "  Harvesting, brewing, customer orders,\n";
+    std::cout << "  Planting, plant growth, and harvesting\n";
+    std::cout << "  are currently available.\n";
+    std::cout << "  Brewing, customer orders, seed purchasing,\n";
     std::cout << "  and day transitions are under development.\n\n";
 
     std::cout << "  ========================================\n";
@@ -427,7 +431,8 @@ void ShopRenderer::ShowGarden(
         << garden.GetMaturePlotCount(gameData)
         << "\n\n";
 
-    std::cout << "  Plants grow whenever time advances.\n\n";
+    std::cout << "  Plants grow whenever time advances.\n";
+    std::cout << "  Harvest mature crops to collect ingredients.\n\n";
 
     std::cout << "  ------------------------------------------------------------\n";
 }
@@ -543,6 +548,7 @@ void ShopRenderer::ShowStationNavigation(
     else if (atGarden)
     {
         std::cout << "  6. Plant Seed (5 minutes)\n";
+        std::cout << "  7. Harvest Crop (5 minutes)\n";
     }
 
     std::cout << "\n  0. Return to Main Menu\n\n";
@@ -743,6 +749,75 @@ void ShopRenderer::ShowSeedSelection(
     std::cout << "  ------------------------------------------------------------\n\n";
 
     std::cout << "  0. Cancel\n\n";
+}
+
+
+// ========================================
+// HARVEST SELECTION
+// ========================================
+
+void ShopRenderer::ShowHarvestSelection(
+    const Garden& garden,
+    const GameData& gameData
+) const
+{
+    std::cout << "  -------------------- HARVEST CROP --------------------------\n\n";
+
+    std::cout << "  Select a mature crop to harvest.\n";
+    std::cout << "  Harvesting Time: 5 minutes\n\n";
+
+    std::cout << "  "
+        << std::left
+        << std::setw(10) << "Plot"
+        << std::setw(20) << "Ingredient"
+        << std::right
+        << std::setw(10) << "Yield"
+        << std::setw(15) << "Status"
+        << "\n";
+
+    std::cout << "  ------------------------------------------------------------\n";
+
+    for (const GardenPlot& plot : garden.GetPlots())
+    {
+        // Skip empty plots
+        if (plot.IsEmpty())
+        {
+            continue;
+        }
+
+        const Ingredient* ingredient =
+            gameData.GetIngredient(plot.GetIngredientId());
+
+        // Skip invalid ingredients
+        if (ingredient == nullptr)
+        {
+            continue;
+        }
+
+        // Skip immature crops
+        if (!plot.IsMature(ingredient->GetGrowthTime()))
+        {
+            continue;
+        }
+
+        std::cout << "  "
+            << std::left
+            << std::setw(10) << plot.GetPlotId()
+            << std::setw(20) << ingredient->GetName()
+            << std::right
+            << std::setw(10) << ingredient->GetHarvestYield()
+            << std::setw(15) << "Ready"
+            << "\n";
+    }
+
+    std::cout << "  ------------------------------------------------------------\n\n";
+
+    std::cout << "  Mature Crops: "
+        << garden.GetMaturePlotCount(gameData)
+        << "\n\n";
+
+    std::cout << "  0. Cancel\n\n";
+    std::cout << "  ------------------------------------------------------------\n\n";
 }
 
 

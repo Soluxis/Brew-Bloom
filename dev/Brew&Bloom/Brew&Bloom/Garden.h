@@ -26,6 +26,13 @@ public:
         Inventory& inventory
     );
 
+    // Harvesting
+    bool HarvestCrop(
+        int plotId,
+        const GameData& gameData,
+        Inventory& inventory
+    );
+
     // Plant growth
     void UpdateGrowth(
         int minutes,
