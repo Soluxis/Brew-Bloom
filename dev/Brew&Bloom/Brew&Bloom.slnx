@@ -4,5 +4,5 @@
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
-  <Project Path="Brew&amp;Bloom/Brew&amp;Bloom.vcxproj" />
+  <Project Path="Brew&amp;Bloom/Brew&amp;Bloom.vcxproj" Id="c3bbd08e-6e3a-4534-be4a-de04598b8418" />
 </Solution>

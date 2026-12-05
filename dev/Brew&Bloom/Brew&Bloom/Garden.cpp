@@ -109,6 +109,86 @@ bool Garden::PlantSeed(
 
 
 // ========================================
+// UPDATE PLANT GROWTH
+// ========================================
+
+void Garden::UpdateGrowth(
+    int minutes,
+    const GameData& gameData,
+    int excludedPlotId
+)
+{
+    if (minutes <= 0)
+    {
+        return;
+    }
+
+    for (GardenPlot& plot : mPlots)
+    {
+        // Skip empty plots
+        if (plot.IsEmpty())
+        {
+            continue;
+        }
+
+        // Skip newly planted crop
+        if (plot.GetPlotId() == excludedPlotId)
+        {
+            continue;
+        }
+
+        const Ingredient* ingredient =
+            gameData.GetIngredient(
+                plot.GetIngredientId()
+            );
+
+        if (ingredient == nullptr)
+        {
+            continue;
+        }
+
+        plot.Grow(
+            minutes,
+            ingredient->GetGrowthTime()
+        );
+    }
+}
+
+
+// ========================================
+// GET MATURE PLOT COUNT
+// ========================================
+
+int Garden::GetMaturePlotCount(
+    const GameData& gameData
+) const
+{
+    int maturePlots = 0;
+
+    for (const GardenPlot& plot : mPlots)
+    {
+        if (plot.IsEmpty())
+        {
+            continue;
+        }
+
+        const Ingredient* ingredient =
+            gameData.GetIngredient(
+                plot.GetIngredientId()
+            );
+
+        if (ingredient != nullptr &&
+            plot.IsMature(ingredient->GetGrowthTime()))
+        {
+            maturePlots++;
+        }
+    }
+
+    return maturePlots;
+}
+
+
+// ========================================
 // GET ALL PLOTS
 // ========================================
 

@@ -3,6 +3,7 @@
 
 #include <iostream>
 #include <string>
+#include <algorithm>
 
 // ========================================
 // CONSTRUCTOR
@@ -12,7 +13,7 @@ ShopManager::ShopManager()
     : mGold(100),
     mDay(1),
     mShopLevel(1),
-    mCurrentTime(420),
+    mCurrentTime(DAY_START),
     mCurrentStation(Station::Counter)
 {
     mInventory.Initialize(mGameData);
@@ -90,7 +91,7 @@ void ShopManager::StartNewGame()
     mGold = 100;
     mDay = 1;
     mShopLevel = 1;
-    mCurrentTime = 420;
+    mCurrentTime = DAY_START;
 
     mCurrentStation = Station::Counter;
 
@@ -141,7 +142,7 @@ void ShopManager::ShopLoop()
         );
 
         int maximumChoice =
-            (atStorage || atGarden) ? 5 : 4;
+            (atStorage || atGarden) ? 6 : 5;
 
         int choice = InputManager::GetMenuChoice(
             0,
@@ -167,6 +168,10 @@ void ShopManager::ShopLoop()
             break;
 
         case 5:
+            Wait();
+            break;
+
+        case 6:
             if (atStorage)
             {
                 InspectIngredient();
@@ -201,7 +206,12 @@ void ShopManager::RenderCurrentStation()
     switch (mCurrentStation)
     {
     case Station::Counter:
-        mRenderer.ShowCounter();
+        mRenderer.ShowCounter(
+            mCurrentTime,
+            SHOP_OPEN,
+            SHOP_CLOSE,
+            DAY_END
+        );
         break;
 
     case Station::Garden:
@@ -232,6 +242,111 @@ void ShopManager::RenderCurrentStation()
 void ShopManager::ChangeStation(Station station)
 {
     mCurrentStation = station;
+}
+
+
+// ========================================
+// CHECK AVAILABLE TIME
+// ========================================
+
+bool ShopManager::CanAdvanceTime(int minutes) const
+{
+    if (minutes <= 0)
+    {
+        return false;
+    }
+
+    return minutes <= DAY_END - mCurrentTime;
+}
+
+
+// ========================================
+// ADVANCE TIME
+// ========================================
+
+void ShopManager::AdvanceTime(
+    int minutes,
+    int excludedPlotId
+)
+{
+    if (!CanAdvanceTime(minutes))
+    {
+        return;
+    }
+
+    // Update shop clock
+    mCurrentTime += minutes;
+
+    // Update garden
+    mGarden.UpdateGrowth(
+        minutes,
+        mGameData,
+        excludedPlotId
+    );
+
+    // Future systems:
+    // Update brewing progress
+    // Update customer patience
+    // Process customer arrivals
+}
+
+
+// ========================================
+// WAIT
+// ========================================
+
+void ShopManager::Wait()
+{
+    if (mCurrentTime >= DAY_END)
+    {
+        mRenderer.ShowMessage(
+            "The day has already ended!"
+        );
+
+        InputManager::WaitForEnter();
+        return;
+    }
+
+    int remainingTime =
+        DAY_END - mCurrentTime;
+
+    int minutesToWait =
+        std::min(WAIT_TIME, remainingTime);
+
+    int previousMatureCount =
+        mGarden.GetMaturePlotCount(mGameData);
+
+    AdvanceTime(minutesToWait);
+
+    mRenderer.ShowMessage(
+        std::to_string(minutesToWait) +
+        " minutes have passed."
+    );
+
+    int newlyMature =
+        mGarden.GetMaturePlotCount(mGameData) -
+        previousMatureCount;
+
+    if (newlyMature > 0)
+    {
+        mRenderer.ShowMessage(
+            std::to_string(newlyMature) +
+            " crop(s) are now ready to harvest!"
+        );
+    }
+
+    if (mCurrentTime >= DAY_END)
+    {
+        mRenderer.ShowMessage(
+            "The workday has ended."
+        );
+
+        mRenderer.ShowMessage(
+            "Day transitions are coming soon!"
+        );
+    }
+
+    InputManager::WaitForEnter();
 }
 
 
@@ -299,6 +414,17 @@ void ShopManager::InspectIngredient()
 
 void ShopManager::PlantSeed()
 {
+    // Check available time
+    if (!CanAdvanceTime(PLANT_TIME))
+    {
+        mRenderer.ShowMessage(
+            "There is not enough time left to plant!"
+        );
+
+        InputManager::WaitForEnter();
+        return;
+    }
+
     // Check for available plots
     if (mGarden.GetAvailablePlotCount() == 0)
     {
@@ -428,11 +554,34 @@ void ShopManager::PlantSeed()
         mInventory
     ))
     {
+        int previousMatureCount =
+            mGarden.GetMaturePlotCount(mGameData);
+
+        // Advance time without growing the new crop
+        AdvanceTime(PLANT_TIME, plotId);
+
         mRenderer.ShowMessage(
             ingredient->GetName() +
             " successfully planted in Plot " +
             std::to_string(plotId) + "!"
         );
+
+        mRenderer.ShowMessage(
+            std::to_string(PLANT_TIME) +
+            " minutes have passed."
+        );
+
+        int newlyMature =
+            mGarden.GetMaturePlotCount(mGameData) -
+            previousMatureCount;
+
+        if (newlyMature > 0)
+        {
+            mRenderer.ShowMessage(
+                std::to_string(newlyMature) +
+                " crop(s) are now ready to harvest!"
+            );
+        }
     }
     else
     {

@@ -41,6 +41,16 @@ bool GardenPlot::IsEmpty() const
     return mIngredientId == 0;
 }
 
+bool GardenPlot::IsMature(int growthTime) const
+{
+    if (IsEmpty() || growthTime <= 0)
+    {
+        return false;
+    }
+
+    return mGrowthProgress >= growthTime;
+}
+
 
 // ========================================
 // PLANT INGREDIENT
@@ -57,6 +67,36 @@ bool GardenPlot::Plant(int ingredientId)
     mGrowthProgress = 0;
 
     return true;
+}
+
+
+// ========================================
+// ADVANCE PLANT GROWTH
+// ========================================
+
+void GardenPlot::Grow(int minutes, int growthTime)
+{
+    if (IsEmpty() || minutes <= 0 || growthTime <= 0)
+    {
+        return;
+    }
+
+    if (IsMature(growthTime))
+    {
+        return;
+    }
+
+    int remainingGrowth =
+        growthTime - mGrowthProgress;
+
+    if (minutes >= remainingGrowth)
+    {
+        mGrowthProgress = growthTime;
+    }
+    else
+    {
+        mGrowthProgress += minutes;
+    }
 }
 
 

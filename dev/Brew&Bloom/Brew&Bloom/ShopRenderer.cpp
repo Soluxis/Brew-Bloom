@@ -76,13 +76,23 @@ void ShopRenderer::ShowHowToPlay() const
     std::cout << "  View your seeds, ingredients, and\n";
     std::cout << "  ingredient information.\n\n";
 
-    std::cout << "  Use numbered options to navigate.\n";
+    std::cout << "  TIME MANAGEMENT\n";
+    std::cout << "  Planting a seed takes 5 minutes.\n";
+    std::cout << "  Waiting advances time by 10 minutes.\n";
+    std::cout << "  All planted crops grow simultaneously.\n";
     std::cout << "  Switching stations does not advance time.\n\n";
 
+    std::cout << "  SHOP HOURS\n";
+    std::cout << "  Morning Preparation: 7 AM - 8 AM\n";
+    std::cout << "  Business Hours:      8 AM - 4 PM\n";
+    std::cout << "  Closing Preparation: 4 PM - 5 PM\n\n";
+
+    std::cout << "  Use numbered options to navigate.\n\n";
+
     std::cout << "  DEVELOPMENT NOTE:\n";
-    std::cout << "  Seed planting is currently available.\n";
-    std::cout << "  Plant growth, harvesting, brewing, and\n";
-    std::cout << "  customer orders are under development.\n\n";
+    std::cout << "  Planting and plant growth are available.\n";
+    std::cout << "  Harvesting, brewing, customer orders,\n";
+    std::cout << "  and day transitions are under development.\n\n";
 
     std::cout << "  ========================================\n";
 }
@@ -221,12 +231,47 @@ void ShopRenderer::ShowShopHeader(
 // COUNTER STATION
 // ========================================
 
-void ShopRenderer::ShowCounter() const
+void ShopRenderer::ShowCounter(
+    int currentTime,
+    int openingTime,
+    int closingTime,
+    int endTime
+) const
 {
     std::cout << "  ---------------------- COUNTER -----------------------------\n\n";
 
-    std::cout << "  Shop Status: Closed\n";
-    std::cout << "  Morning Preparation\n\n";
+    if (currentTime < openingTime)
+    {
+        std::cout << "  Shop Status: Closed\n";
+        std::cout << "  Morning Preparation\n\n";
+
+        std::cout << "  Opens in: "
+            << openingTime - currentTime
+            << " minutes\n\n";
+    }
+    else if (currentTime < closingTime)
+    {
+        std::cout << "  Shop Status: Open\n";
+        std::cout << "  Business Hours\n\n";
+
+        std::cout << "  Closes in: "
+            << closingTime - currentTime
+            << " minutes\n\n";
+    }
+    else if (currentTime < endTime)
+    {
+        std::cout << "  Shop Status: Closed\n";
+        std::cout << "  Closing Preparation\n\n";
+
+        std::cout << "  Day ends in: "
+            << endTime - currentTime
+            << " minutes\n\n";
+    }
+    else
+    {
+        std::cout << "  Shop Status: Closed\n";
+        std::cout << "  End of Day\n\n";
+    }
 
     std::cout << "  Active Orders: 0\n\n";
 
@@ -285,6 +330,12 @@ void ShopRenderer::ShowGarden(
                             plot.GetIngredientId()
                         );
 
+                    bool mature =
+                        ingredient != nullptr &&
+                        plot.IsMature(
+                            ingredient->GetGrowthTime()
+                        );
+
                     switch (line)
                     {
                     case 0:
@@ -293,9 +344,19 @@ void ShopRenderer::ShowGarden(
                         break;
 
                     case 1:
-                        content = plot.IsEmpty()
-                            ? "."
-                            : "\\|/";
+                        if (plot.IsEmpty())
+                        {
+                            content = ".";
+                        }
+                        else if (mature)
+                        {
+                            content = "\\*/";
+                        }
+                        else
+                        {
+                            content = "\\|/";
+                        }
+
                         break;
 
                     case 2:
@@ -321,7 +382,11 @@ void ShopRenderer::ShowGarden(
                         break;
 
                     case 4:
-                        if (ingredient != nullptr)
+                        if (mature)
+                        {
+                            content = "READY TO HARVEST";
+                        }
+                        else if (ingredient != nullptr)
                         {
                             content =
                                 std::to_string(
@@ -356,9 +421,13 @@ void ShopRenderer::ShowGarden(
         << garden.GetAvailablePlotCount()
         << " / "
         << garden.GetPlotCount()
+        << "\n";
+
+    std::cout << "  Mature Crops: "
+        << garden.GetMaturePlotCount(gameData)
         << "\n\n";
 
-    std::cout << "  Plant seeds to grow ingredients for your potions.\n\n";
+    std::cout << "  Plants grow whenever time advances.\n\n";
 
     std::cout << "  ------------------------------------------------------------\n";
 }
@@ -465,13 +534,15 @@ void ShopRenderer::ShowStationNavigation(
     std::cout << "  3. Brewing\n";
     std::cout << "  4. Storage\n";
 
+    std::cout << "\n  5. Wait (10 minutes)\n";
+
     if (atStorage)
     {
-        std::cout << "\n  5. Inspect Ingredient\n";
+        std::cout << "  6. Inspect Ingredient\n";
     }
     else if (atGarden)
     {
-        std::cout << "\n  5. Plant Seed\n";
+        std::cout << "  6. Plant Seed (5 minutes)\n";
     }
 
     std::cout << "\n  0. Return to Main Menu\n\n";
@@ -584,8 +655,18 @@ void ShopRenderer::ShowPlotSelection(
 
             if (ingredient != nullptr)
             {
-                std::cout << ingredient->GetName()
-                    << " (Occupied)";
+                std::cout << ingredient->GetName();
+
+                if (plot.IsMature(
+                    ingredient->GetGrowthTime()
+                ))
+                {
+                    std::cout << " (Ready to Harvest)";
+                }
+                else
+                {
+                    std::cout << " (Growing)";
+                }
             }
             else
             {
@@ -617,6 +698,8 @@ void ShopRenderer::ShowSeedSelection(
     std::cout << "  Planting in Plot "
         << plotId
         << "\n\n";
+
+    std::cout << "  Planting Time: 5 minutes\n\n";
 
     std::cout << "  "
         << std::left

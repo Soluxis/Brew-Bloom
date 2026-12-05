@@ -26,6 +26,17 @@ public:
         Inventory& inventory
     );
 
+    // Plant growth
+    void UpdateGrowth(
+        int minutes,
+        const GameData& gameData,
+        int excludedPlotId = 0
+    );
+
+    int GetMaturePlotCount(
+        const GameData& gameData
+    ) const;
+
     // Garden information
     const GardenPlot* GetPlot(int plotId) const;
 

@@ -47,7 +47,12 @@ public:
     void ShowExitConfirmation() const;
 
     // Station screens
-    void ShowCounter() const;
+    void ShowCounter(
+        int currentTime,
+        int openingTime,
+        int closingTime,
+        int endTime
+    ) const;
 
     void ShowGarden(
         const Garden& garden,

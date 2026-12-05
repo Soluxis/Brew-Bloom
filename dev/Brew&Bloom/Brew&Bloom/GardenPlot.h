@@ -15,9 +15,12 @@ public:
     int GetIngredientId() const;
     int GetGrowthProgress() const;
 
+    // Plot status
     bool IsEmpty() const;
+    bool IsMature(int growthTime) const;
 
     // Plot management
     bool Plant(int ingredientId);
+    void Grow(int minutes, int growthTime);
     void Reset();
 };
