@@ -16,6 +16,7 @@ ShopManager::ShopManager()
     mCurrentStation(Station::Counter)
 {
     mInventory.Initialize(mGameData);
+    mGarden.Initialize(4);
 }
 
 
@@ -93,8 +94,9 @@ void ShopManager::StartNewGame()
 
     mCurrentStation = Station::Counter;
 
-    // Reset inventory
+    // Reset inventory and garden
     mInventory.Reset();
+    mGarden.Initialize(4);
 
     // Starting seeds
     mInventory.AddSeeds(1, 3); // Bloodleaf
@@ -130,9 +132,16 @@ void ShopManager::ShopLoop()
         bool atStorage =
             mCurrentStation == Station::Storage;
 
-        mRenderer.ShowStationNavigation(atStorage);
+        bool atGarden =
+            mCurrentStation == Station::Garden;
 
-        int maximumChoice = atStorage ? 5 : 4;
+        mRenderer.ShowStationNavigation(
+            atStorage,
+            atGarden
+        );
+
+        int maximumChoice =
+            (atStorage || atGarden) ? 5 : 4;
 
         int choice = InputManager::GetMenuChoice(
             0,
@@ -162,6 +171,11 @@ void ShopManager::ShopLoop()
             {
                 InspectIngredient();
             }
+            else if (atGarden)
+            {
+                PlantSeed();
+            }
+
             break;
 
         case 0:
@@ -191,7 +205,10 @@ void ShopManager::RenderCurrentStation()
         break;
 
     case Station::Garden:
-        mRenderer.ShowGarden();
+        mRenderer.ShowGarden(
+            mGarden,
+            mGameData
+        );
         break;
 
     case Station::Brewing:
@@ -271,6 +288,158 @@ void ShopManager::InspectIngredient()
         *ingredient,
         mInventory
     );
+
+    InputManager::WaitForEnter();
+}
+
+
+// ========================================
+// PLANT SEED
+// ========================================
+
+void ShopManager::PlantSeed()
+{
+    // Check for available plots
+    if (mGarden.GetAvailablePlotCount() == 0)
+    {
+        mRenderer.ShowMessage(
+            "All garden plots are occupied!"
+        );
+
+        InputManager::WaitForEnter();
+        return;
+    }
+
+    // Check for available seeds
+    if (mInventory.GetTotalSeeds() == 0)
+    {
+        mRenderer.ShowMessage(
+            "You do not have any seeds to plant!"
+        );
+
+        InputManager::WaitForEnter();
+        return;
+    }
+
+
+    // ========================================
+    // SELECT PLOT
+    // ========================================
+
+    mRenderer.ClearScreen();
+
+    mRenderer.ShowShopHeader(
+        mDay,
+        mCurrentTime,
+        mShopLevel,
+        mGold
+    );
+
+    mRenderer.ShowPlotSelection(
+        mGarden,
+        mGameData
+    );
+
+    int plotId = InputManager::GetMenuChoice(
+        0,
+        mGarden.GetPlotCount()
+    );
+
+    if (plotId == 0)
+    {
+        return;
+    }
+
+    const GardenPlot* plot =
+        mGarden.GetPlot(plotId);
+
+    if (plot == nullptr || !plot->IsEmpty())
+    {
+        mRenderer.ShowMessage(
+            "That plot is already occupied!"
+        );
+
+        InputManager::WaitForEnter();
+        return;
+    }
+
+
+    // ========================================
+    // SELECT SEED
+    // ========================================
+
+    mRenderer.ClearScreen();
+
+    mRenderer.ShowShopHeader(
+        mDay,
+        mCurrentTime,
+        mShopLevel,
+        mGold
+    );
+
+    mRenderer.ShowSeedSelection(
+        mGameData,
+        mInventory,
+        plotId
+    );
+
+    int ingredientId = InputManager::GetMenuChoice(
+        0,
+        mGameData.GetIngredientCount()
+    );
+
+    if (ingredientId == 0)
+    {
+        return;
+    }
+
+    const Ingredient* ingredient =
+        mGameData.GetIngredient(ingredientId);
+
+    if (ingredient == nullptr)
+    {
+        mRenderer.ShowMessage(
+            "Invalid ingredient selected."
+        );
+
+        InputManager::WaitForEnter();
+        return;
+    }
+
+    if (!mInventory.HasSeeds(ingredientId, 1))
+    {
+        mRenderer.ShowMessage(
+            "You do not own any of those seeds!"
+        );
+
+        InputManager::WaitForEnter();
+        return;
+    }
+
+
+    // ========================================
+    // COMPLETE PLANTING
+    // ========================================
+
+    if (mGarden.PlantSeed(
+        plotId,
+        ingredientId,
+        mGameData,
+        mInventory
+    ))
+    {
+        mRenderer.ShowMessage(
+            ingredient->GetName() +
+            " successfully planted in Plot " +
+            std::to_string(plotId) + "!"
+        );
+    }
+    else
+    {
+        mRenderer.ShowMessage(
+            "Unable to plant the selected seed."
+        );
+    }
 
     InputManager::WaitForEnter();
 }

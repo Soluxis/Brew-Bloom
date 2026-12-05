@@ -4,6 +4,7 @@
 #include <iomanip>
 #include <sstream>
 #include <cstdlib>
+#include <vector>
 
 // ========================================
 // CLEAR SCREEN
@@ -79,8 +80,9 @@ void ShopRenderer::ShowHowToPlay() const
     std::cout << "  Switching stations does not advance time.\n\n";
 
     std::cout << "  DEVELOPMENT NOTE:\n";
-    std::cout << "  Gardening, brewing, and customer orders\n";
-    std::cout << "  are currently under development.\n\n";
+    std::cout << "  Seed planting is currently available.\n";
+    std::cout << "  Plant growth, harvesting, brewing, and\n";
+    std::cout << "  customer orders are under development.\n\n";
 
     std::cout << "  ========================================\n";
 }
@@ -116,6 +118,77 @@ std::string ShopRenderer::FormatTime(
         << period;
 
     return formattedTime.str();
+}
+
+
+// ========================================
+// CENTER TEXT
+// ========================================
+
+std::string ShopRenderer::CenterText(
+    const std::string& text,
+    int width
+) const
+{
+    if (width <= 0)
+    {
+        return "";
+    }
+
+    int textLength = static_cast<int>(text.length());
+
+    if (textLength >= width)
+    {
+        return text.substr(0, width);
+    }
+
+    int totalPadding = width - textLength;
+
+    int leftPadding = totalPadding / 2;
+    int rightPadding = totalPadding - leftPadding;
+
+    return std::string(leftPadding, ' ') +
+        text +
+        std::string(rightPadding, ' ');
+}
+
+
+// ========================================
+// CREATE PROGRESS BAR
+// ========================================
+
+std::string ShopRenderer::CreateProgressBar(
+    int progress,
+    int maximum,
+    int width
+) const
+{
+    if (maximum <= 0 || width <= 0)
+    {
+        return "";
+    }
+
+    if (progress < 0)
+    {
+        progress = 0;
+    }
+
+    if (progress > maximum)
+    {
+        progress = maximum;
+    }
+
+    int filled = static_cast<int>(
+        static_cast<double>(progress) /
+        maximum * width
+        );
+
+    int empty = width - filled;
+
+    return "[" +
+        std::string(filled, '#') +
+        std::string(empty, '-') +
+        "]";
 }
 
 
@@ -169,25 +242,123 @@ void ShopRenderer::ShowCounter() const
 // GARDEN STATION
 // ========================================
 
-void ShopRenderer::ShowGarden() const
+void ShopRenderer::ShowGarden(
+    const Garden& garden,
+    const GameData& gameData
+) const
 {
     std::cout << "  ----------------------- GARDEN -----------------------------\n\n";
 
-    std::cout << "      +------------------+------------------+\n";
-    std::cout << "      |      PLOT 1      |      PLOT 2      |\n";
-    std::cout << "      |                  |                  |\n";
-    std::cout << "      |      EMPTY       |      EMPTY       |\n";
-    std::cout << "      |                  |                  |\n";
-    std::cout << "      +------------------+------------------+\n";
-    std::cout << "      |      PLOT 3      |      PLOT 4      |\n";
-    std::cout << "      |                  |                  |\n";
-    std::cout << "      |      EMPTY       |      EMPTY       |\n";
-    std::cout << "      |                  |                  |\n";
-    std::cout << "      +------------------+------------------+\n\n";
+    const int cellWidth = 24;
+    const int columns = 2;
 
-    std::cout << "  Available Plots: 4 / 4\n\n";
+    const std::vector<GardenPlot>& plots =
+        garden.GetPlots();
 
-    std::cout << "  Planting and harvesting are coming soon!\n\n";
+    int plotCount = garden.GetPlotCount();
+
+    std::string border =
+        "+" + std::string(cellWidth, '-') +
+        "+" + std::string(cellWidth, '-') + "+";
+
+    for (int row = 0; row < plotCount; row += columns)
+    {
+        std::cout << "      " << border << "\n";
+
+        // Each plot contains five lines
+        for (int line = 0; line < 5; line++)
+        {
+            std::cout << "      |";
+
+            for (int column = 0; column < columns; column++)
+            {
+                int index = row + column;
+
+                std::string content;
+
+                if (index < plotCount)
+                {
+                    const GardenPlot& plot = plots[index];
+
+                    const Ingredient* ingredient =
+                        gameData.GetIngredient(
+                            plot.GetIngredientId()
+                        );
+
+                    switch (line)
+                    {
+                    case 0:
+                        content = "PLOT " +
+                            std::to_string(plot.GetPlotId());
+                        break;
+
+                    case 1:
+                        content = plot.IsEmpty()
+                            ? "."
+                            : "\\|/";
+                        break;
+
+                    case 2:
+                        content = ingredient != nullptr
+                            ? ingredient->GetName()
+                            : "EMPTY";
+                        break;
+
+                    case 3:
+                        if (ingredient != nullptr)
+                        {
+                            content = CreateProgressBar(
+                                plot.GetGrowthProgress(),
+                                ingredient->GetGrowthTime(),
+                                16
+                            );
+                        }
+                        else
+                        {
+                            content = "Available";
+                        }
+
+                        break;
+
+                    case 4:
+                        if (ingredient != nullptr)
+                        {
+                            content =
+                                std::to_string(
+                                    plot.GetGrowthProgress()
+                                ) +
+                                " / " +
+                                std::to_string(
+                                    ingredient->GetGrowthTime()
+                                ) +
+                                " min";
+                        }
+
+                        break;
+                    }
+                }
+
+                std::cout << CenterText(
+                    content,
+                    cellWidth
+                );
+
+                std::cout << "|";
+            }
+
+            std::cout << "\n";
+        }
+    }
+
+    std::cout << "      " << border << "\n\n";
+
+    std::cout << "  Available Plots: "
+        << garden.GetAvailablePlotCount()
+        << " / "
+        << garden.GetPlotCount()
+        << "\n\n";
+
+    std::cout << "  Plant seeds to grow ingredients for your potions.\n\n";
 
     std::cout << "  ------------------------------------------------------------\n";
 }
@@ -201,7 +372,8 @@ void ShopRenderer::ShowBrewing() const
 {
     std::cout << "  ---------------------- BREWING -----------------------------\n\n";
 
-    std::cout << "                    _______________\n";
+    std::cout << "                     _____________\n";
+    std::cout << "                    /             \\\n";
     std::cout << "                   (_______________)\n";
     std::cout << "                   /               \\\n";
     std::cout << "                  |                 |\n";
@@ -282,7 +454,8 @@ void ShopRenderer::ShowStorage(
 // ========================================
 
 void ShopRenderer::ShowStationNavigation(
-    bool atStorage
+    bool atStorage,
+    bool atGarden
 ) const
 {
     std::cout << "\n  STATION NAVIGATION\n\n";
@@ -295,6 +468,10 @@ void ShopRenderer::ShowStationNavigation(
     if (atStorage)
     {
         std::cout << "\n  5. Inspect Ingredient\n";
+    }
+    else if (atGarden)
+    {
+        std::cout << "\n  5. Plant Seed\n";
     }
 
     std::cout << "\n  0. Return to Main Menu\n\n";
@@ -372,6 +549,117 @@ void ShopRenderer::ShowIngredientDetails(
         << "\n\n";
 
     std::cout << "  ------------------------------------------------------------\n";
+}
+
+
+// ========================================
+// PLOT SELECTION
+// ========================================
+
+void ShopRenderer::ShowPlotSelection(
+    const Garden& garden,
+    const GameData& gameData
+) const
+{
+    std::cout << "  --------------------- SELECT PLOT --------------------------\n\n";
+
+    for (const GardenPlot& plot : garden.GetPlots())
+    {
+        std::cout << "  "
+            << plot.GetPlotId()
+            << ". Plot "
+            << plot.GetPlotId()
+            << " - ";
+
+        if (plot.IsEmpty())
+        {
+            std::cout << "Available";
+        }
+        else
+        {
+            const Ingredient* ingredient =
+                gameData.GetIngredient(
+                    plot.GetIngredientId()
+                );
+
+            if (ingredient != nullptr)
+            {
+                std::cout << ingredient->GetName()
+                    << " (Occupied)";
+            }
+            else
+            {
+                std::cout << "Occupied";
+            }
+        }
+
+        std::cout << "\n";
+    }
+
+    std::cout << "\n  0. Cancel\n\n";
+
+    std::cout << "  ------------------------------------------------------------\n\n";
+}
+
+
+// ========================================
+// SEED SELECTION
+// ========================================
+
+void ShopRenderer::ShowSeedSelection(
+    const GameData& gameData,
+    const Inventory& inventory,
+    int plotId
+) const
+{
+    std::cout << "  --------------------- SELECT SEED --------------------------\n\n";
+
+    std::cout << "  Planting in Plot "
+        << plotId
+        << "\n\n";
+
+    std::cout << "  "
+        << std::left
+        << std::setw(5) << "ID"
+        << std::setw(18) << "Ingredient"
+        << std::right
+        << std::setw(8) << "Seeds"
+        << std::setw(12) << "Growth"
+        << std::setw(8) << "Yield"
+        << "\n";
+
+    std::cout << "  ------------------------------------------------------------\n";
+
+    for (const Ingredient& ingredient : gameData.GetIngredients())
+    {
+        int seedQuantity = inventory.GetSeedQuantity(
+            ingredient.GetId()
+        );
+
+        // Only display seeds the player owns
+        if (seedQuantity <= 0)
+        {
+            continue;
+        }
+
+        std::string growthTime =
+            std::to_string(ingredient.GetGrowthTime()) +
+            " min";
+
+        std::cout << "  "
+            << std::left
+            << std::setw(5) << ingredient.GetId()
+            << std::setw(18) << ingredient.GetName()
+            << std::right
+            << std::setw(8) << seedQuantity
+            << std::setw(12) << growthTime
+            << std::setw(8) << ingredient.GetHarvestYield()
+            << "\n";
+    }
+
+    std::cout << "  ------------------------------------------------------------\n\n";
+
+    std::cout << "  0. Cancel\n\n";
 }
 
 

@@ -3,6 +3,7 @@
 #include "ShopRenderer.h"
 #include "GameData.h"
 #include "Inventory.h"
+#include "Garden.h"
 
 enum class Station
 {
@@ -18,6 +19,7 @@ private:
     ShopRenderer mRenderer;
     GameData mGameData;
     Inventory mInventory;
+    Garden mGarden;
 
     // Shop state
     int mGold;
@@ -38,6 +40,9 @@ private:
 
     // Storage interactions
     void InspectIngredient();
+
+    // Garden interactions
+    void PlantSeed();
 
 public:
     ShopManager();
