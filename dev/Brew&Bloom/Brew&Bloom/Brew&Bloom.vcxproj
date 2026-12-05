@@ -200,12 +200,16 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="GameData.cpp" />
+    <ClCompile Include="Ingredient.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="InputManager.cpp" />
     <ClCompile Include="ShopManager.cpp" />
     <ClCompile Include="ShopRenderer.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="GameData.h" />
+    <ClInclude Include="Ingredient.h" />
     <ClInclude Include="InputManager.h" />
     <ClInclude Include="ShopManager.h" />
     <ClInclude Include="ShopRenderer.h" />
