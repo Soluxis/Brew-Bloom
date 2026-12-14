@@ -34,7 +34,8 @@ private:
     int RunMenu(Menu& menu,
         const std::function<void()>& renderScreen,
         int cancelId = -1,
-        const std::function<void(int)>& renderDetails = {});
+        const std::function<void(int)>& renderDetails = {},
+        bool sideBySide = false);
     void RenderCurrentStation();
     void ChangeStation(Station station);
     bool CanAdvanceTime(int minutes) const;

@@ -4,6 +4,83 @@
 #include <iostream>
 #include <string>
 #include <algorithm>
+#include <sstream>
+#include <vector>
+
+// ========================================
+// HORIZONTAL CONSOLE LAYOUT
+// ========================================
+namespace
+{
+    // Restore the console stream even if rendering throws an exception.
+    class ConsoleCapture
+    {
+    private:
+        std::ostringstream mBuffer;
+        std::streambuf* mPrevious;
+        std::ios::fmtflags mFlags;
+        char mFill;
+
+    public:
+        ConsoleCapture()
+            : mPrevious(std::cout.rdbuf(mBuffer.rdbuf())),
+            mFlags(std::cout.flags()), mFill(std::cout.fill()) {
+        }
+
+        ~ConsoleCapture()
+        {
+            std::cout.rdbuf(mPrevious);
+            std::cout.flags(mFlags);
+            std::cout.fill(mFill);
+        }
+
+        std::string GetText() const { return mBuffer.str(); }
+    };
+
+    std::string CaptureOutput(const std::function<void()>& render)
+    {
+        ConsoleCapture capture;
+        render();
+        return capture.GetText();
+    }
+
+    std::vector<std::string> GetPanelLines(const std::string& text)
+    {
+        std::vector<std::string> lines;
+        std::istringstream stream(text);
+        std::string line;
+        while (std::getline(stream, line))
+        {
+            // Remove empty spacer lines to keep panels compact.
+            if (line.find_first_not_of(" \t\r") != std::string::npos)
+            {
+                lines.push_back(line);
+            }
+        }
+        return lines;
+    }
+
+    void ShowPanels(const std::string& leftText,
+        const std::string& rightText)
+    {
+        const auto left = GetPanelLines(leftText);
+        const auto right = GetPanelLines(rightText);
+        std::size_t leftWidth = 64;
+        for (const std::string& line : left)
+        {
+            leftWidth = std::max(leftWidth, line.size());
+        }
+        const std::size_t rows = std::max(left.size(), right.size());
+        for (std::size_t i = 0; i < rows; ++i)
+        {
+            const std::string line = i < left.size() ? left[i] : "";
+            std::cout << line << std::string(leftWidth - line.size(), ' ')
+                << " | ";
+            if (i < right.size()) { std::cout << right[i]; }
+            std::cout << '\n';
+        }
+    }
+}
 
 // ========================================
 // CONSTRUCTOR
@@ -29,7 +106,7 @@ void ShopManager::Run()
 // ========================================
 int ShopManager::RunMenu(Menu& menu,
     const std::function<void()>& renderScreen, int cancelId,
-    const std::function<void(int)>& renderDetails)
+    const std::function<void(int)>& renderDetails, bool sideBySide)
 {
     if (!menu.HasSelection())
     {
@@ -42,11 +119,25 @@ int ShopManager::RunMenu(Menu& menu,
         {
             mRenderer.ClearScreen();
             renderScreen();
-            mRenderer.ShowMenu(menu);
-            if (renderDetails)
+            if (sideBySide)
             {
-                renderDetails(menu.GetSelectedId());
+                const std::string left = CaptureOutput([&]()
+                    {
+                        if (renderDetails) { renderDetails(menu.GetSelectedId()); }
+                    });
+                const std::string right = CaptureOutput([&]()
+                    {
+                        mRenderer.ShowStationNavigation();
+                        mRenderer.ShowMenu(menu);
+                    });
+                ShowPanels(left, right);
             }
+            else
+            {
+                mRenderer.ShowMenu(menu);
+                if (renderDetails) { renderDetails(menu.GetSelectedId()); }
+            }
+            std::cout << "\n  Up/Down or W/S: Navigate | Enter: Select | Escape: Back/Exit | [--]: Unavailable\n";
             std::cout << std::flush;
             needsRedraw = false;
         }
@@ -158,39 +249,40 @@ void ShopManager::ShopLoop()
         int choice = RunMenu(menu, [this]()
             {
                 mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
-                RenderCurrentStation();
-                mRenderer.ShowStationNavigation();
-            }, 0);
-
-        switch (choice)
-        {
-        case 1: ChangeStation(Station::Counter); break;
-        case 2: ChangeStation(Station::Garden); break;
-        case 3: ChangeStation(Station::Brewing); break;
-        case 4: ChangeStation(Station::Storage); break;
-        case 5: Wait(); break;
-        case 6:
-            if (atGarden) { PlantSeed(); }
-            else if (atStorage) { InspectIngredient(); }
-            break;
-        case 7:
-            if (atGarden) { HarvestCrop(); }
-            break;
-        case 0:
-        {
-            Menu confirmation;
-            confirmation.AddOption(0, "No, continue playing");
-            confirmation.AddOption(1, "Yes, return to main menu");
-
-            int result = RunMenu(confirmation, [this]()
+            }, 0, [this](int)
                 {
-                    mRenderer.ShowExitConfirmation();
-                }, 0);
+                    RenderCurrentStation();
+                }, true);
 
-            if (result == 1) { playing = false; }
-            break;
-        }
-        }
+            switch (choice)
+            {
+            case 1: ChangeStation(Station::Counter); break;
+            case 2: ChangeStation(Station::Garden); break;
+            case 3: ChangeStation(Station::Brewing); break;
+            case 4: ChangeStation(Station::Storage); break;
+            case 5: Wait(); break;
+            case 6:
+                if (atGarden) { PlantSeed(); }
+                else if (atStorage) { InspectIngredient(); }
+                break;
+            case 7:
+                if (atGarden) { HarvestCrop(); }
+                break;
+            case 0:
+            {
+                Menu confirmation;
+                confirmation.AddOption(0, "No, continue playing");
+                confirmation.AddOption(1, "Yes, return to main menu");
+
+                int result = RunMenu(confirmation, [this]()
+                    {
+                        mRenderer.ShowExitConfirmation();
+                    }, 0);
+
+                if (result == 1) { playing = false; }
+                break;
+            }
+            }
     }
 }
 
@@ -281,9 +373,11 @@ int ShopManager::SelectIngredient(bool planting, int plotId)
     {
         int id = ingredient.GetId();
         int seeds = mInventory.GetSeedQuantity(id);
-        int harvested = mInventory.GetIngredientQuantity(id);
-        std::string label = ingredient.GetName() + " | Seeds: " +
-            std::to_string(seeds) + " | Harvested: " + std::to_string(harvested);
+        std::string label = ingredient.GetName();
+        if (planting)
+        {
+            label += " (" + std::to_string(seeds) + " seeds)";
+        }
         menu.AddOption(id, label, !planting || seeds > 0);
     }
     return RunMenu(menu, [this, planting, plotId]()
@@ -299,7 +393,7 @@ int ShopManager::SelectIngredient(bool planting, int plotId)
                 {
                     mRenderer.ShowIngredientDetails(*ingredient, mInventory);
                 }
-            });
+            }, true);
 }
 
 // ========================================

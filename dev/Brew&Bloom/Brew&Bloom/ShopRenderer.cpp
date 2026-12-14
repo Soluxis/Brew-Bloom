@@ -58,25 +58,19 @@ void ShopRenderer::ShowMenu(const Menu& menu) const
         const MenuOption& option = options[i];
         if (i == selectedIndex)
         {
-            std::cout << "      > ";
+            std::cout << "  > ";
         }
         else
         {
-            std::cout << "        ";
+            std::cout << "    ";
         }
         std::cout << option.label;
         if (!option.enabled)
         {
-            std::cout << " (Unavailable)";
+            std::cout << " [--]";
         }
         std::cout << "\n";
     }
-
-    std::cout << "\n";
-    std::cout << "  ----------------------------------------\n";
-    std::cout << "  Up/Down or W/S: Navigate\n";
-    std::cout << "  Enter: Select | Escape: Back/Exit\n";
-    std::cout << "  ----------------------------------------\n";
     std::cout << std::flush;
 }
 
@@ -573,7 +567,7 @@ void ShopRenderer::ShowStorage(
 
 void ShopRenderer::ShowStationNavigation() const
 {
-    std::cout << "\n  STATION NAVIGATION\n";
+    std::cout << "\n  ACTIONS\n";
 }
 
 
