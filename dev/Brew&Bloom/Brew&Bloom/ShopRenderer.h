@@ -3,6 +3,7 @@
 #include "GameData.h"
 #include "Inventory.h"
 #include "Garden.h"
+#include "Menu.h"
 
 #include <string>
 
@@ -25,10 +26,16 @@ private:
 public:
     // General rendering
     void ClearScreen() const;
-    void ShowMessage(const std::string& message) const;
 
-    // Main menu
+    void ShowMessage(
+        const std::string& message
+    ) const;
+
+    // Interactive menus
+    void ShowMenu(const Menu& menu) const;
+
     void ShowMainMenu() const;
+
     void ShowHowToPlay() const;
 
     // Shop interface
@@ -46,7 +53,7 @@ public:
 
     void ShowExitConfirmation() const;
 
-    // Station screens
+    // Stations
     void ShowCounter(
         int currentTime,
         int openingTime,
@@ -66,7 +73,7 @@ public:
         const Inventory& inventory
     ) const;
 
-    // Ingredient information
+    // Ingredient selection
     void ShowIngredientSelection(
         const GameData& gameData
     ) const;
@@ -76,7 +83,7 @@ public:
         const Inventory& inventory
     ) const;
 
-    // Garden interactions
+    // Gardening
     void ShowPlotSelection(
         const Garden& garden,
         const GameData& gameData

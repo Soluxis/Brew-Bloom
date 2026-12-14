@@ -38,14 +38,46 @@ void ShopRenderer::ShowMainMenu() const
     std::cout << "  ========================================\n";
     std::cout << "              BREW & BLOOM\n";
     std::cout << "           Grow. Brew. Prosper.\n";
-    std::cout << "  ========================================\n\n";
+    std::cout << "  ========================================\n";
+}
 
-    std::cout << "      1. New Game\n";
-    std::cout << "      2. Continue Game\n";
-    std::cout << "      3. How to Play\n\n";
-    std::cout << "      0. Exit\n\n";
 
-    std::cout << "  ========================================\n\n";
+// ========================================
+// SHOW INTERACTIVE MENU
+// ========================================
+
+void ShopRenderer::ShowMenu(const Menu& menu) const
+{
+    const std::vector<MenuOption>& options = menu.GetOptions();
+    int selectedIndex = menu.GetSelectedIndex();
+
+    std::cout << "\n";
+
+    for (int i = 0; i < static_cast<int>(options.size()); i++)
+    {
+        const MenuOption& option = options[i];
+        if (i == selectedIndex)
+        {
+            std::cout << "      > ";
+        }
+        else
+        {
+            std::cout << "        ";
+        }
+        std::cout << option.label;
+        if (!option.enabled)
+        {
+            std::cout << " (Unavailable)";
+        }
+        std::cout << "\n";
+    }
+
+    std::cout << "\n";
+    std::cout << "  ----------------------------------------\n";
+    std::cout << "  Up/Down or W/S: Navigate\n";
+    std::cout << "  Enter: Select | Escape: Back/Exit\n";
+    std::cout << "  ----------------------------------------\n";
+    std::cout << std::flush;
 }
 
 
@@ -90,7 +122,9 @@ void ShopRenderer::ShowHowToPlay() const
     std::cout << "  Business Hours:      8 AM - 4 PM\n";
     std::cout << "  Closing Preparation: 4 PM - 5 PM\n\n";
 
-    std::cout << "  Use numbered options to navigate.\n\n";
+    std::cout << "  Main Menu: Up/Down or W/S to navigate.\n";
+    std::cout << "  Enter selects, Escape exits the menu.\n";
+    std::cout << "  Shop stations still use numbered options.\n\n";
 
     std::cout << "  DEVELOPMENT NOTE:\n";
     std::cout << "  Planting, plant growth, and harvesting\n";
