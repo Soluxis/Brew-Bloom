@@ -28,7 +28,8 @@ void ShopManager::Run()
 // RUN INTERACTIVE MENU
 // ========================================
 int ShopManager::RunMenu(Menu& menu,
-    const std::function<void()>& renderScreen, int cancelId)
+    const std::function<void()>& renderScreen, int cancelId,
+    const std::function<void(int)>& renderDetails)
 {
     if (!menu.HasSelection())
     {
@@ -42,6 +43,11 @@ int ShopManager::RunMenu(Menu& menu,
             mRenderer.ClearScreen();
             renderScreen();
             mRenderer.ShowMenu(menu);
+            if (renderDetails)
+            {
+                renderDetails(menu.GetSelectedId());
+            }
+            std::cout << std::flush;
             needsRedraw = false;
         }
         InputAction action = InputManager::GetInputAction();
@@ -255,22 +261,45 @@ void ShopManager::Wait()
 // ========================================
 void ShopManager::InspectIngredient()
 {
-    mRenderer.ClearScreen();
-    mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
-    mRenderer.ShowIngredientSelection(mGameData);
-    int ingredientId = InputManager::GetMenuChoice(0, mGameData.GetIngredientCount());
+    int ingredientId = SelectIngredient(false);
     if (ingredientId == 0) { return; }
     const Ingredient* ingredient = mGameData.GetIngredient(ingredientId);
-    if (ingredient == nullptr)
-    {
-        mRenderer.ShowMessage("Invalid ingredient selected.");
-        InputManager::WaitForEnter();
-        return;
-    }
+    if (ingredient == nullptr) { return; }
     mRenderer.ClearScreen();
     mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
     mRenderer.ShowIngredientDetails(*ingredient, mInventory);
     InputManager::WaitForEnter();
+}
+
+// ========================================
+// SELECT INGREDIENT
+// ========================================
+int ShopManager::SelectIngredient(bool planting, int plotId)
+{
+    Menu menu;
+    for (const Ingredient& ingredient : mGameData.GetIngredients())
+    {
+        int id = ingredient.GetId();
+        int seeds = mInventory.GetSeedQuantity(id);
+        int harvested = mInventory.GetIngredientQuantity(id);
+        std::string label = ingredient.GetName() + " | Seeds: " +
+            std::to_string(seeds) + " | Harvested: " + std::to_string(harvested);
+        menu.AddOption(id, label, !planting || seeds > 0);
+    }
+    return RunMenu(menu, [this, planting, plotId]()
+        {
+            mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
+            mRenderer.ShowMessage(planting
+                ? "SELECT SEED - PLOT " + std::to_string(plotId)
+                : "INSPECT INGREDIENT");
+        }, 0, [this](int id)
+            {
+                const Ingredient* ingredient = mGameData.GetIngredient(id);
+                if (ingredient != nullptr)
+                {
+                    mRenderer.ShowIngredientDetails(*ingredient, mInventory);
+                }
+            });
 }
 
 // ========================================
@@ -301,10 +330,7 @@ void ShopManager::PlantSeed()
         mRenderer.ShowMessage("That plot is already occupied!");
         InputManager::WaitForEnter(); return;
     }
-    mRenderer.ClearScreen();
-    mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
-    mRenderer.ShowSeedSelection(mGameData, mInventory, plotId);
-    int ingredientId = InputManager::GetMenuChoice(0, mGameData.GetIngredientCount());
+    int ingredientId = SelectIngredient(true, plotId);
     if (ingredientId == 0) { return; }
     const Ingredient* ingredient = mGameData.GetIngredient(ingredientId);
     if (ingredient == nullptr)

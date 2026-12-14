@@ -124,7 +124,7 @@ void ShopRenderer::ShowHowToPlay() const
 
     std::cout << "  Menus: Up/Down or W/S to navigate.\n";
     std::cout << "  Enter selects, Escape goes back or exits.\n";
-    std::cout << "  Ingredient and seed selection still use numbers.\n\n";
+    std::cout << "  Use arrow keys or WASD to select garden plots.\n\n";
 
     std::cout << "  DEVELOPMENT NOTE:\n";
     std::cout << "  Planting, plant growth, and harvesting\n";
