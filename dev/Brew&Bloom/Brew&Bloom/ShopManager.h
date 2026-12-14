@@ -76,6 +76,8 @@ private:
     void PlantSeed();
     void HarvestCrop();
 
+    int SelectGardenPlot(bool harvesting);
+
 public:
     ShopManager();
 

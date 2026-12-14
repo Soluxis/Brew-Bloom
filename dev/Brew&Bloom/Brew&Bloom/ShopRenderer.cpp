@@ -124,7 +124,7 @@ void ShopRenderer::ShowHowToPlay() const
 
     std::cout << "  Menus: Up/Down or W/S to navigate.\n";
     std::cout << "  Enter selects, Escape goes back or exits.\n";
-    std::cout << "  Plot and ingredient selection still use numbers.\n\n";
+    std::cout << "  Ingredient and seed selection still use numbers.\n\n";
 
     std::cout << "  DEVELOPMENT NOTE:\n";
     std::cout << "  Planting, plant growth, and harvesting\n";
@@ -327,29 +327,32 @@ void ShopRenderer::ShowCounter(
 
 void ShopRenderer::ShowGarden(
     const Garden& garden,
-    const GameData& gameData
+    const GameData& gameData,
+    const GridMenu* selection
 ) const
 {
     std::cout << "  ----------------------- GARDEN -----------------------------\n\n";
 
     const int cellWidth = 24;
-    const int columns = 2;
+    const int columns = selection != nullptr ? selection->GetColumnCount() : 2;
 
     const std::vector<GardenPlot>& plots =
         garden.GetPlots();
 
     int plotCount = garden.GetPlotCount();
 
-    std::string border =
-        "+" + std::string(cellWidth, '-') +
-        "+" + std::string(cellWidth, '-') + "+";
+    std::string border = "+";
+    for (int column = 0; column < columns; column++)
+    {
+        border += std::string(cellWidth, '-') + "+";
+    }
 
     for (int row = 0; row < plotCount; row += columns)
     {
         std::cout << "      " << border << "\n";
 
         // Each plot contains five lines
-        for (int line = 0; line < 5; line++)
+        for (int line = 0; line < (selection != nullptr ? 6 : 5); line++)
         {
             std::cout << "      |";
 
@@ -379,6 +382,10 @@ void ShopRenderer::ShowGarden(
                     case 0:
                         content = "PLOT " +
                             std::to_string(plot.GetPlotId());
+                        if (selection != nullptr && index == selection->GetSelectedIndex())
+                        {
+                            content = ">> " + content + " <<";
+                        }
                         break;
 
                     case 1:
@@ -437,6 +444,9 @@ void ShopRenderer::ShowGarden(
                                 " min";
                         }
 
+                        break;
+                    case 5:
+                        content = selection->IsEnabled(index) ? "Selectable" : "Unavailable";
                         break;
                     }
                 }

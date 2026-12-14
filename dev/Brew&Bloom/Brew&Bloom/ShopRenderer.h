@@ -4,6 +4,7 @@
 #include "Inventory.h"
 #include "Garden.h"
 #include "Menu.h"
+#include "GridMenu.h"
 
 #include <string>
 
@@ -60,7 +61,8 @@ public:
 
     void ShowGarden(
         const Garden& garden,
-        const GameData& gameData
+        const GameData& gameData,
+        const GridMenu* selection = nullptr
     ) const;
 
     void ShowBrewing() const;

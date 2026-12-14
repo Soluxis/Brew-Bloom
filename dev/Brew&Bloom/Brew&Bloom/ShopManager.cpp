@@ -1,5 +1,6 @@
 #include "ShopManager.h"
 #include "InputManager.h"
+#include "GridMenu.h"
 #include <iostream>
 #include <string>
 #include <algorithm>
@@ -292,10 +293,7 @@ void ShopManager::PlantSeed()
         mRenderer.ShowMessage("You do not have any seeds to plant!");
         InputManager::WaitForEnter(); return;
     }
-    mRenderer.ClearScreen();
-    mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
-    mRenderer.ShowPlotSelection(mGarden, mGameData);
-    int plotId = InputManager::GetMenuChoice(0, mGarden.GetPlotCount());
+    int plotId = SelectGardenPlot(false);
     if (plotId == 0) { return; }
     const GardenPlot* plot = mGarden.GetPlot(plotId);
     if (plot == nullptr || !plot->IsEmpty())
@@ -350,10 +348,7 @@ void ShopManager::HarvestCrop()
         mRenderer.ShowMessage("There are no crops ready to harvest!");
         InputManager::WaitForEnter(); return;
     }
-    mRenderer.ClearScreen();
-    mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
-    mRenderer.ShowHarvestSelection(mGarden, mGameData);
-    int plotId = InputManager::GetMenuChoice(0, mGarden.GetPlotCount());
+    int plotId = SelectGardenPlot(true);
     if (plotId == 0) { return; }
     const GardenPlot* plot = mGarden.GetPlot(plotId);
     if (plot == nullptr || plot->IsEmpty())
@@ -390,4 +385,42 @@ void ShopManager::HarvestCrop()
     }
     else { mRenderer.ShowMessage("Unable to harvest the selected crop."); }
     InputManager::WaitForEnter();
+}
+
+// ========================================
+// SELECT GARDEN PLOT
+// ========================================
+int ShopManager::SelectGardenPlot(bool harvesting)
+{
+    GridMenu menu(2);
+    for (const GardenPlot& plot : mGarden.GetPlots())
+    {
+        bool eligible = plot.IsEmpty();
+        if (harvesting)
+        {
+            const Ingredient* ingredient = mGameData.GetIngredient(plot.GetIngredientId());
+            eligible = ingredient != nullptr && plot.IsMature(ingredient->GetGrowthTime());
+        }
+        menu.AddOption(plot.GetPlotId(), eligible);
+    }
+    if (!menu.HasEnabledOption()) { return 0; }
+    bool needsRedraw = true;
+    while (true)
+    {
+        if (needsRedraw)
+        {
+            mRenderer.ClearScreen();
+            mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
+            mRenderer.ShowMessage(harvesting ? "SELECT A MATURE CROP" : "SELECT AN EMPTY PLOT");
+            mRenderer.ShowGarden(mGarden, mGameData, &menu);
+            std::cout << "  Arrow keys / WASD: Move | Enter: Select | Escape: Cancel\n";
+            std::cout << std::flush;
+            needsRedraw = false;
+        }
+        InputAction action = InputManager::GetInputAction();
+        if (action == InputAction::Cancel) { return 0; }
+        int previousIndex = menu.GetSelectedIndex();
+        if (menu.HandleInput(action)) { return menu.GetSelectedId(); }
+        needsRedraw = previousIndex != menu.GetSelectedIndex();
+    }
 }
