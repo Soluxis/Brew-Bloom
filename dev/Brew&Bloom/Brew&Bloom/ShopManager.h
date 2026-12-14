@@ -4,6 +4,7 @@
 #include "Inventory.h"
 #include "Garden.h"
 #include "Menu.h"
+#include "BrewingStation.h"
 #include <functional>
 
 enum class Station { Counter, Garden, Brewing, Storage };
@@ -15,6 +16,7 @@ private:
     GameData mGameData;
     Inventory mInventory;
     Garden mGarden;
+    BrewingStation mBrewing;
     static constexpr int DAY_START = 420;
     static constexpr int SHOP_OPEN = 480;
     static constexpr int SHOP_CLOSE = 960;
@@ -41,6 +43,14 @@ private:
     bool CanAdvanceTime(int minutes) const;
     void AdvanceTime(int minutes, int excludedPlotId = 0);
     void Wait();
+    void SelectRecipe();
+    void AddBrewingIngredient();
+    void StartBrew();
+    void StirBrew();
+    void BottleBrew();
+    int RunStirQTE(const Potion& potion);
+    void InspectPotions();
+    void DiscardBrew();
     void InspectIngredient();
     void PlantSeed();
     void HarvestCrop();

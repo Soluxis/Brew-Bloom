@@ -6,12 +6,9 @@
 Potion::Potion(int id, const std::string& name,
     const std::string& description, PotionRarity rarity,
     const std::vector<RecipeIngredient>& recipe,
-    int brewingTime, int idealTemperature,
-    int temperatureTolerance, int basePrice)
+    int brewingTime, int basePrice)
     : mId(id), mName(name), mDescription(description),
-    mRarity(rarity), mRecipe(recipe), mBrewingTime(brewingTime),
-    mIdealTemperature(idealTemperature),
-    mTemperatureTolerance(temperatureTolerance), mBasePrice(basePrice)
+    mRarity(rarity), mRecipe(recipe), mBrewingTime(brewingTime), mBasePrice(basePrice)
 {
 }
 
@@ -24,8 +21,6 @@ const std::string& Potion::GetDescription() const { return mDescription; }
 PotionRarity Potion::GetRarity() const { return mRarity; }
 const std::vector<RecipeIngredient>& Potion::GetRecipe() const { return mRecipe; }
 int Potion::GetBrewingTime() const { return mBrewingTime; }
-int Potion::GetIdealTemperature() const { return mIdealTemperature; }
-int Potion::GetTemperatureTolerance() const { return mTemperatureTolerance; }
 int Potion::GetBasePrice() const { return mBasePrice; }
 
 std::string Potion::GetRarityName() const

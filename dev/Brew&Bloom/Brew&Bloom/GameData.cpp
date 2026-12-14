@@ -27,16 +27,16 @@ void GameData::InitializeIngredients()
 // ========================================
 void GameData::InitializePotions()
 {
-    mPotions.emplace_back(1, "Healing Potion", "Restores health.", PotionRarity::Common, std::vector<RecipeIngredient>{{1, 2}}, 10, 75, 10, 15);
-    mPotions.emplace_back(2, "Swiftness Potion", "Enhances movement speed.", PotionRarity::Common, std::vector<RecipeIngredient>{{2, 2}}, 10, 60, 10, 15);
-    mPotions.emplace_back(3, "Antidote", "Neutralizes poisons.", PotionRarity::Common, std::vector<RecipeIngredient>{{1, 1}, { 3, 2 }}, 10, 85, 10, 20);
-    mPotions.emplace_back(4, "Mana Potion", "Restores magical energy.", PotionRarity::Uncommon, std::vector<RecipeIngredient>{{4, 2}}, 15, 65, 8, 25);
-    mPotions.emplace_back(5, "Strength Potion", "Enhances physical strength.", PotionRarity::Uncommon, std::vector<RecipeIngredient>{{1, 1}, { 5, 1 }}, 15, 90, 8, 25);
-    mPotions.emplace_back(6, "Resistance Potion", "Improves defensive resilience.", PotionRarity::Uncommon, std::vector<RecipeIngredient>{{6, 1}, { 3, 1 }}, 15, 50, 8, 25);
-    mPotions.emplace_back(7, "Invisibility Potion", "Conceals the drinker from sight.", PotionRarity::Rare, std::vector<RecipeIngredient>{{7, 1}, { 2, 1 }}, 20, 55, 5, 40);
-    mPotions.emplace_back(8, "Greater Healing Potion", "Provides powerful restoration.", PotionRarity::Rare, std::vector<RecipeIngredient>{{8, 1}, { 1, 2 }}, 20, 80, 5, 45);
-    mPotions.emplace_back(9, "Invulnerability Potion", "Grants temporary protection from harm.", PotionRarity::Rare, std::vector<RecipeIngredient>{{9, 1}, { 6, 1 }, { 5, 1 }}, 20, 95, 5, 65);
-    mPotions.emplace_back(10, "Elixir of Ascension", "Unleashes extraordinary magical power.", PotionRarity::Legendary, std::vector<RecipeIngredient>{{9, 1}, { 8, 1 }, { 7, 1 }}, 30, 100, 3, 100);
+    mPotions.emplace_back(1, "Healing Potion", "Restores health.", PotionRarity::Common, std::vector<RecipeIngredient>{{1, 2}}, 10, 15);
+    mPotions.emplace_back(2, "Swiftness Potion", "Enhances movement speed.", PotionRarity::Common, std::vector<RecipeIngredient>{{2, 2}}, 10, 15);
+    mPotions.emplace_back(3, "Antidote", "Neutralizes poisons.", PotionRarity::Common, std::vector<RecipeIngredient>{{1, 1}, { 3, 2 }}, 10, 20);
+    mPotions.emplace_back(4, "Mana Potion", "Restores magical energy.", PotionRarity::Uncommon, std::vector<RecipeIngredient>{{4, 2}}, 15, 25);
+    mPotions.emplace_back(5, "Strength Potion", "Enhances physical strength.", PotionRarity::Uncommon, std::vector<RecipeIngredient>{{1, 1}, { 5, 1 }}, 15, 25);
+    mPotions.emplace_back(6, "Resistance Potion", "Improves defensive resilience.", PotionRarity::Uncommon, std::vector<RecipeIngredient>{{6, 1}, { 3, 1 }}, 15, 25);
+    mPotions.emplace_back(7, "Invisibility Potion", "Conceals the drinker from sight.", PotionRarity::Rare, std::vector<RecipeIngredient>{{7, 1}, { 2, 1 }}, 20, 40);
+    mPotions.emplace_back(8, "Greater Healing Potion", "Provides powerful restoration.", PotionRarity::Rare, std::vector<RecipeIngredient>{{8, 1}, { 1, 2 }}, 20, 45);
+    mPotions.emplace_back(9, "Invulnerability Potion", "Grants temporary protection from harm.", PotionRarity::Rare, std::vector<RecipeIngredient>{{9, 1}, { 6, 1 }, { 5, 1 }}, 20, 65);
+    mPotions.emplace_back(10, "Elixir of Ascension", "Unleashes extraordinary magical power.", PotionRarity::Legendary, std::vector<RecipeIngredient>{{9, 1}, { 8, 1 }, { 7, 1 }}, 30, 100);
 }
 
 const Ingredient* GameData::GetIngredient(int id) const

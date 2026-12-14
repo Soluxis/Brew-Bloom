@@ -1,6 +1,7 @@
 #include "ShopManager.h"
 #include "InputManager.h"
 #include "GridMenu.h"
+#include "QuickTimeEvent.h"
 #include <iostream>
 #include <string>
 #include <algorithm>
@@ -201,6 +202,7 @@ void ShopManager::StartNewGame()
     mCurrentTime = DAY_START;
     mCurrentStation = Station::Counter;
     mInventory.Reset();
+    mBrewing.Reset();
     mGarden.Initialize(4);
     mInventory.AddSeeds(1, 3);
     mInventory.AddSeeds(2, 2);
@@ -218,6 +220,7 @@ void ShopManager::ShopLoop()
     while (playing)
     {
         bool atGarden = mCurrentStation == Station::Garden;
+        bool atBrewing = mCurrentStation == Station::Brewing;
         bool atStorage = mCurrentStation == Station::Storage;
 
         Menu menu;
@@ -239,9 +242,22 @@ void ShopManager::ShopLoop()
             menu.AddOption(6, "Plant Seed (5 minutes)", canPlant);
             menu.AddOption(7, "Harvest Crop (5 minutes)", canHarvest);
         }
+        else if (atBrewing)
+        {
+            BrewingState state = mBrewing.GetState();
+            menu.AddOption(8, "Select Recipe", state == BrewingState::Idle);
+            menu.AddOption(9, "Add Ingredient (5 min)", state == BrewingState::Preparing && CanAdvanceTime(5) && mInventory.GetTotalIngredients() > 0);
+            menu.AddOption(10, "Start Brewing", state == BrewingState::Preparing && !mBrewing.GetContents().empty() && mCurrentTime < DAY_END);
+            const Potion* target = mGameData.GetPotion(mBrewing.GetPotionId());
+            menu.AddOption(12, "Stir Potion", target && mBrewing.CanStir(*target));
+            menu.AddOption(13, "Bottle Potion (5 min)", target && mBrewing.CanBottle(*target) && CanAdvanceTime(5));
+            menu.AddOption(11, "Discard Brew", state != BrewingState::Idle);
+        }
         else if (atStorage)
         {
-            menu.AddOption(6, "Inspect Ingredient");
+            menu.AddOption(6, "Inspect Ingredient",
+                mInventory.GetTotalSeeds() > 0 || mInventory.GetTotalIngredients() > 0);
+            menu.AddOption(14, "View Finished Potions", mInventory.GetTotalPotions() > 0);
         }
 
         menu.AddOption(0, "Return to Main Menu");
@@ -249,6 +265,11 @@ void ShopManager::ShopLoop()
         int choice = RunMenu(menu, [this]()
             {
                 mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
+                const Potion* target = mGameData.GetPotion(mBrewing.GetPotionId());
+                if (target && mBrewing.CanStir(*target))
+                    mRenderer.ShowMessage("[!] " + target->GetName() + " needs stirring!");
+                if (target && mBrewing.CanBottle(*target) && mBrewing.GetElapsedMinutes() >= target->GetBrewingTime())
+                    mRenderer.ShowMessage("[!] " + target->GetName() + " ready to bottle!");
             }, 0, [this](int)
                 {
                     RenderCurrentStation();
@@ -268,6 +289,13 @@ void ShopManager::ShopLoop()
             case 7:
                 if (atGarden) { HarvestCrop(); }
                 break;
+            case 8: if (atBrewing) SelectRecipe(); break;
+            case 9: if (atBrewing) AddBrewingIngredient(); break;
+            case 10: if (atBrewing) StartBrew(); break;
+            case 11: if (atBrewing) DiscardBrew(); break;
+            case 12: if (atBrewing) StirBrew(); break;
+            case 13: if (atBrewing) BottleBrew(); break;
+            case 14: if (mCurrentStation == Station::Storage) InspectPotions(); break;
             case 0:
             {
                 Menu confirmation;
@@ -295,7 +323,7 @@ void ShopManager::RenderCurrentStation()
     {
     case Station::Counter: mRenderer.ShowCounter(mCurrentTime, SHOP_OPEN, SHOP_CLOSE, DAY_END); break;
     case Station::Garden: mRenderer.ShowGarden(mGarden, mGameData); break;
-    case Station::Brewing: mRenderer.ShowBrewing(); break;
+    case Station::Brewing: mRenderer.ShowBrewing(mBrewing, mGameData); break;
     case Station::Storage: mRenderer.ShowStorage(mGameData, mInventory); break;
     }
 }
@@ -321,6 +349,7 @@ void ShopManager::AdvanceTime(int minutes, int excludedPlotId)
     if (!CanAdvanceTime(minutes)) { return; }
     mCurrentTime += minutes;
     mGarden.UpdateGrowth(minutes, mGameData, excludedPlotId);
+    mBrewing.Update(minutes);
 }
 
 void ShopManager::Wait()
@@ -373,6 +402,8 @@ int ShopManager::SelectIngredient(bool planting, int plotId)
     {
         int id = ingredient.GetId();
         int seeds = mInventory.GetSeedQuantity(id);
+        if (!planting && seeds == 0 && mInventory.GetIngredientQuantity(id) == 0)
+            continue;
         std::string label = ingredient.GetName();
         if (planting)
         {
@@ -543,4 +574,156 @@ int ShopManager::SelectGardenPlot(bool harvesting)
         if (menu.HandleInput(action)) { return menu.GetSelectedId(); }
         needsRedraw = previousIndex != menu.GetSelectedIndex();
     }
+}
+
+// ========================================
+// BREWING ACTIONS
+// ========================================
+void ShopManager::SelectRecipe()
+{
+    Menu menu;
+    for (const Potion& potion : mGameData.GetPotions())
+        menu.AddOption(potion.GetId(), potion.GetName());
+    int id = RunMenu(menu, [this]()
+        {
+            mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
+            mRenderer.ShowMessage("SELECT RECIPE");
+        }, 0, [this](int selected)
+            {
+                const Potion* potion = mGameData.GetPotion(selected);
+                if (potion) mRenderer.ShowRecipe(*potion, mGameData, mInventory);
+            }, true);
+        if (id != 0) mBrewing.SelectRecipe(id, mGameData);
+}
+
+void ShopManager::AddBrewingIngredient()
+{
+    if (!CanAdvanceTime(5) || mBrewing.GetState() != BrewingState::Preparing) return;
+    Menu menu;
+    for (const Ingredient& ingredient : mGameData.GetIngredients())
+    {
+        int id = ingredient.GetId();
+        int quantity = mInventory.GetIngredientQuantity(id);
+        menu.AddOption(id, ingredient.GetName() + " (" + std::to_string(quantity) + ")", quantity > 0);
+    }
+    int id = RunMenu(menu, [this]()
+        {
+            mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
+            mRenderer.ShowMessage("ADD ONE INGREDIENT - 5 MINUTES");
+        }, 0, [this](int)
+            {
+                mRenderer.ShowBrewing(mBrewing, mGameData);
+            }, true);
+        const Ingredient* ingredient = mGameData.GetIngredient(id);
+        if (!ingredient || !mInventory.HasIngredients(id, 1)) return;
+        int length = 3;
+        switch (ingredient->GetRarity())
+        {
+        case Rarity::Uncommon: length = 5; break;
+        case Rarity::Rare: length = 7; break;
+        default: break;
+        }
+        mRenderer.ClearScreen();
+        mRenderer.ShowMessage("PREPARING " + ingredient->GetName());
+        int score = QuickTimeEvent::RunDirectionalQTE(length, 5.0f);
+        if (mBrewing.AddIngredient(id, mInventory, score))
+        {
+            AdvanceTime(5);
+            mRenderer.ShowMessage("Preparation score: " + std::to_string(score) + "%");
+            InputManager::WaitForEnter();
+        }
+}
+
+void ShopManager::StartBrew()
+{
+    if (mCurrentTime >= DAY_END) return;
+    if (mBrewing.StartBrewing())
+    {
+        mRenderer.ShowMessage("Brew started! Return at the halfway mark to stir.");
+        InputManager::WaitForEnter();
+    }
+}
+
+void ShopManager::DiscardBrew()
+{
+    if (mBrewing.GetState() == BrewingState::Idle) return;
+    Menu menu;
+    menu.AddOption(0, "Keep brew");
+    menu.AddOption(1, "Discard contents");
+    int choice = RunMenu(menu, [this]()
+        {
+            mRenderer.ShowMessage("Discard the brew? Ingredients will not be refunded.");
+        }, 0);
+    if (choice == 1) mBrewing.Reset();
+}
+
+void ShopManager::StirBrew()
+{
+    const Potion* potion = mGameData.GetPotion(mBrewing.GetPotionId());
+    if (!potion || !mBrewing.CanStir(*potion)) return;
+    int score = RunStirQTE(*potion);
+    if (mBrewing.RecordHalfwayStir(*potion, score))
+    {
+        mRenderer.ShowMessage("Stirring score: " + std::to_string(mBrewing.GetHalfwayScore()) + "% (after lateness cap)");
+        InputManager::WaitForEnter();
+    }
+}
+
+int ShopManager::RunStirQTE(const Potion& potion)
+{
+    int width = 40;
+    float speed = 40.0f;
+    switch (potion.GetRarity())
+    {
+    case PotionRarity::Uncommon: width = 30; speed = 55; break;
+    case PotionRarity::Rare: width = 20; speed = 75; break;
+    case PotionRarity::Legendary: width = 12; speed = 95; break;
+    default: break;
+    }
+    mRenderer.ClearScreen();
+    return QuickTimeEvent::RunTimingQTE(width, speed);
+}
+
+void ShopManager::BottleBrew()
+{
+    const Potion* potion = mGameData.GetPotion(mBrewing.GetPotionId());
+    if (!potion || !mBrewing.CanBottle(*potion) || !CanAdvanceTime(5)) return;
+    if (mBrewing.GetElapsedMinutes() < potion->GetBrewingTime() || mBrewing.GetHalfwayScore() < 0 || !mBrewing.MatchesRecipe(*potion))
+    {
+        Menu menu;
+        menu.AddOption(0, "Keep Brewing");
+        menu.AddOption(1, "Bottle Anyway");
+        if (RunMenu(menu, [this]() { mRenderer.ShowMessage("Incomplete brew: quality will suffer."); }, 0) != 1) return;
+    }
+    int score = RunStirQTE(*potion);
+    BrewingResult result{};
+    int id = mBrewing.Bottle(*potion, mInventory, score, result);
+    if (id == 0)
+    {
+        mRenderer.ShowMessage("Unable to store potion. Brew retained.");
+        InputManager::WaitForEnter();
+        return;
+    }
+    AdvanceTime(5);
+    mRenderer.ClearScreen();
+    mRenderer.ShowBrewResult(*potion, result, id);
+    InputManager::WaitForEnter();
+}
+
+void ShopManager::InspectPotions()
+{
+    Menu menu;
+    for (const PotionInstance& item : mInventory.GetPotions())
+    {
+        const Potion* potion = mGameData.GetPotion(item.potionId);
+        if (potion) menu.AddOption(item.instanceId, potion->GetName() + " #" + std::to_string(item.instanceId));
+    }
+    menu.AddOption(0, "Return to Storage");
+    RunMenu(menu, [this]() { mRenderer.ShowMessage("FINISHED POTIONS"); }, 0,
+        [this](int id) {
+            const PotionInstance* item = mInventory.GetPotionInstance(id);
+            if (!item) { mRenderer.ShowMessage("Total bottles: " + std::to_string(mInventory.GetTotalPotions())); return; }
+            const Potion* potion = mGameData.GetPotion(item->potionId);
+            if (potion) mRenderer.ShowMessage(potion->GetName() + " | Quality: " + std::to_string(item->quality) + "%");
+        }, true);
 }
