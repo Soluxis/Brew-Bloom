@@ -207,6 +207,7 @@
     <ClCompile Include="Inventory.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="InputManager.cpp" />
+    <ClCompile Include="Menu.cpp" />
     <ClCompile Include="ShopManager.cpp" />
     <ClCompile Include="ShopRenderer.cpp" />
   </ItemGroup>
@@ -217,6 +218,7 @@
     <ClInclude Include="Ingredient.h" />
     <ClInclude Include="InputManager.h" />
     <ClInclude Include="Inventory.h" />
+    <ClInclude Include="Menu.h" />
     <ClInclude Include="ShopManager.h" />
     <ClInclude Include="ShopRenderer.h" />
   </ItemGroup>
