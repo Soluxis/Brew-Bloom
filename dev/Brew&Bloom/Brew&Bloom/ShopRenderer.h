@@ -46,10 +46,7 @@ public:
         int gold
     ) const;
 
-    void ShowStationNavigation(
-        bool atStorage,
-        bool atGarden
-    ) const;
+    void ShowStationNavigation() const;
 
     void ShowExitConfirmation() const;
 

@@ -203,6 +203,7 @@
     <ClCompile Include="GameData.cpp" />
     <ClCompile Include="Garden.cpp" />
     <ClCompile Include="GardenPlot.cpp" />
+    <ClCompile Include="GridMenu.cpp" />
     <ClCompile Include="Ingredient.cpp" />
     <ClCompile Include="Inventory.cpp" />
     <ClCompile Include="main.cpp" />
@@ -215,6 +216,7 @@
     <ClInclude Include="GameData.h" />
     <ClInclude Include="Garden.h" />
     <ClInclude Include="GardenPlot.h" />
+    <ClInclude Include="GridMenu.h" />
     <ClInclude Include="Ingredient.h" />
     <ClInclude Include="InputManager.h" />
     <ClInclude Include="Inventory.h" />

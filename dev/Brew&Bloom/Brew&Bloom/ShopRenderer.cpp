@@ -122,9 +122,9 @@ void ShopRenderer::ShowHowToPlay() const
     std::cout << "  Business Hours:      8 AM - 4 PM\n";
     std::cout << "  Closing Preparation: 4 PM - 5 PM\n\n";
 
-    std::cout << "  Main Menu: Up/Down or W/S to navigate.\n";
-    std::cout << "  Enter selects, Escape exits the menu.\n";
-    std::cout << "  Shop stations still use numbered options.\n\n";
+    std::cout << "  Menus: Up/Down or W/S to navigate.\n";
+    std::cout << "  Enter selects, Escape goes back or exits.\n";
+    std::cout << "  Plot and ingredient selection still use numbers.\n\n";
 
     std::cout << "  DEVELOPMENT NOTE:\n";
     std::cout << "  Planting, plant growth, and harvesting\n";
@@ -561,33 +561,9 @@ void ShopRenderer::ShowStorage(
 // STATION NAVIGATION
 // ========================================
 
-void ShopRenderer::ShowStationNavigation(
-    bool atStorage,
-    bool atGarden
-) const
+void ShopRenderer::ShowStationNavigation() const
 {
-    std::cout << "\n  STATION NAVIGATION\n\n";
-
-    std::cout << "  1. Counter\n";
-    std::cout << "  2. Garden\n";
-    std::cout << "  3. Brewing\n";
-    std::cout << "  4. Storage\n";
-
-    std::cout << "\n  5. Wait (10 minutes)\n";
-
-    if (atStorage)
-    {
-        std::cout << "  6. Inspect Ingredient\n";
-    }
-    else if (atGarden)
-    {
-        std::cout << "  6. Plant Seed (5 minutes)\n";
-        std::cout << "  7. Harvest Crop (5 minutes)\n";
-    }
-
-    std::cout << "\n  0. Return to Main Menu\n\n";
-
-    std::cout << "  ============================================================\n\n";
+    std::cout << "\n  STATION NAVIGATION\n";
 }
 
 
@@ -864,6 +840,5 @@ void ShopRenderer::ShowExitConfirmation() const
     std::cout << "\n  Return to the main menu?\n";
     std::cout << "  Unsaved progress will be lost.\n\n";
 
-    std::cout << "  1. Yes, return to main menu\n";
-    std::cout << "  0. No, continue playing\n\n";
+
 }

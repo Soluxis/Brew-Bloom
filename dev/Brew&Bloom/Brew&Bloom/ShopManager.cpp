@@ -116,19 +116,45 @@ void ShopManager::StartNewGame()
 void ShopManager::ShopLoop()
 {
     bool playing = true;
+
     while (playing)
     {
-        mRenderer.ClearScreen();
-        mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
-        RenderCurrentStation();
-        bool atStorage = mCurrentStation == Station::Storage;
         bool atGarden = mCurrentStation == Station::Garden;
-        mRenderer.ShowStationNavigation(atStorage, atGarden);
-        int maximumChoice = 5;
-        if (atStorage) { maximumChoice = 6; }
-        else if (atGarden) { maximumChoice = 7; }
-        int choice = InputManager::GetMenuChoice(0, maximumChoice);
-        if (!std::cin) { return; }
+        bool atStorage = mCurrentStation == Station::Storage;
+
+        Menu menu;
+        menu.AddOption(1, "Counter", mCurrentStation != Station::Counter);
+        menu.AddOption(2, "Garden", !atGarden);
+        menu.AddOption(3, "Brewing", mCurrentStation != Station::Brewing);
+        menu.AddOption(4, "Storage", !atStorage);
+        menu.AddOption(5, "Wait (up to 10 minutes)", mCurrentTime < DAY_END);
+
+        if (atGarden)
+        {
+            bool canPlant = CanAdvanceTime(PLANT_TIME) &&
+                mGarden.GetAvailablePlotCount() > 0 &&
+                mInventory.GetTotalSeeds() > 0;
+
+            bool canHarvest = CanAdvanceTime(HARVEST_TIME) &&
+                mGarden.GetMaturePlotCount(mGameData) > 0;
+
+            menu.AddOption(6, "Plant Seed (5 minutes)", canPlant);
+            menu.AddOption(7, "Harvest Crop (5 minutes)", canHarvest);
+        }
+        else if (atStorage)
+        {
+            menu.AddOption(6, "Inspect Ingredient");
+        }
+
+        menu.AddOption(0, "Return to Main Menu");
+
+        int choice = RunMenu(menu, [this]()
+            {
+                mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
+                RenderCurrentStation();
+                mRenderer.ShowStationNavigation();
+            }, 0);
+
         switch (choice)
         {
         case 1: ChangeStation(Station::Counter); break;
@@ -137,14 +163,26 @@ void ShopManager::ShopLoop()
         case 4: ChangeStation(Station::Storage); break;
         case 5: Wait(); break;
         case 6:
-            if (atStorage) { InspectIngredient(); }
-            else if (atGarden) { PlantSeed(); }
+            if (atGarden) { PlantSeed(); }
+            else if (atStorage) { InspectIngredient(); }
             break;
-        case 7: if (atGarden) { HarvestCrop(); } break;
+        case 7:
+            if (atGarden) { HarvestCrop(); }
+            break;
         case 0:
-            mRenderer.ShowExitConfirmation();
-            if (InputManager::GetMenuChoice(0, 1) == 1) { playing = false; }
+        {
+            Menu confirmation;
+            confirmation.AddOption(0, "No, continue playing");
+            confirmation.AddOption(1, "Yes, return to main menu");
+
+            int result = RunMenu(confirmation, [this]()
+                {
+                    mRenderer.ShowExitConfirmation();
+                }, 0);
+
+            if (result == 1) { playing = false; }
             break;
+        }
         }
     }
 }
