@@ -57,7 +57,33 @@ My goal is to make Brew & Bloom feel more like an actual game and less like a tr
 
 ### Week 3
 
-Stay tuned, this stand up is coming soon...
+**⚙️ Overview**
+
+This week, I focused on improving the overall player experience and implementing the entire potion production system for Brew & Bloom. I started by refactoring the input system from traditional numbered menus to interactive keyboard navigation, allowing players to navigate menus, select garden plots, and preview items in real time. I then implemented potion recipes, individual potion inventory management, ingredient preparation, brewing progression, stirring, bottling, and quality calculations.
+
+**📈 Improvements**
+
+- Refactored the input system to support arrow keys and WASD through reusable menu and grid navigation systems.
+- Redesigned the shop interface to utilize horizontal space more effectively, displaying station visuals alongside interactive menus.
+- Implemented data-driven potion definitions and recipes with rarity-based brewing difficulty.
+- Developed two reusable Quick Time Event (QTE) systems for ingredient preparation and potion stirring.
+- Integrated brewing progression into the centralized time management system, allowing players to multitask between stations.
+- Implemented potion quality calculations based on QTE performance, recipe accuracy, and brewing duration.
+- Improved storage management, cauldron visuals, and overall quality of life.
+
+**🌵 Challenges**
+
+My biggest challenge this week was designing scalable and reusable systems rather than hardcoding functionality for each individual gameplay feature. With the number of interconnected systems continuing to grow, I needed to consider how my current implementation would accommodate future mechanics without requiring extensive refactoring.
+
+I addressed this by separating responsibilities between classes and developing reusable systems for input handling, menu navigation, QTEs, and time progression. I also designed the brewing system with future equipment upgrades in mind, allowing automated ingredient preparation and stirring to eventually replace QTEs without requiring changes to the underlying quality calculation system.
+
+**🏆 Accomplishments**
+
+My biggest accomplishment this week was developing two fully functional, real-time QTE systems within a console application. I learned how to utilize non-blocking keyboard input, real-time clocks, and controlled animation loops to create interactive gameplay beyond traditional turn-based console inputs.
+
+The directional QTE challenges players to complete randomized input sequences within a time limit, while the timing-based QTE requires players to stop a moving cursor within a target zone. Both systems feature scalable difficulty and performance-based scoring.
+
+I'm particularly proud of how these systems transformed brewing from a passive, resource-management mechanic into an engaging, skill-based gameplay experience while remaining modular enough to support future mechanics and upgrades.
 
 ### Week 4
 
