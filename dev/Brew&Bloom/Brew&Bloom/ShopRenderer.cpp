@@ -38,14 +38,40 @@ void ShopRenderer::ShowMainMenu() const
     std::cout << "  ========================================\n";
     std::cout << "              BREW & BLOOM\n";
     std::cout << "           Grow. Brew. Prosper.\n";
-    std::cout << "  ========================================\n\n";
+    std::cout << "  ========================================\n";
+}
 
-    std::cout << "      1. New Game\n";
-    std::cout << "      2. Continue Game\n";
-    std::cout << "      3. How to Play\n\n";
-    std::cout << "      0. Exit\n\n";
 
-    std::cout << "  ========================================\n\n";
+// ========================================
+// SHOW INTERACTIVE MENU
+// ========================================
+
+void ShopRenderer::ShowMenu(const Menu& menu) const
+{
+    const std::vector<MenuOption>& options = menu.GetOptions();
+    int selectedIndex = menu.GetSelectedIndex();
+
+    std::cout << "\n";
+
+    for (int i = 0; i < static_cast<int>(options.size()); i++)
+    {
+        const MenuOption& option = options[i];
+        if (i == selectedIndex)
+        {
+            std::cout << "  > ";
+        }
+        else
+        {
+            std::cout << "    ";
+        }
+        std::cout << option.label;
+        if (!option.enabled)
+        {
+            std::cout << " [--]";
+        }
+        std::cout << "\n";
+    }
+    std::cout << std::flush;
 }
 
 
@@ -72,7 +98,7 @@ void ShopRenderer::ShowHowToPlay() const
     std::cout << "  Harvested plots become available again.\n\n";
 
     std::cout << "  BREWING\n";
-    std::cout << "  Combine ingredients to create potions.\n\n";
+    std::cout << "  Select a recipe and add harvested ingredients.\n\n";
 
     std::cout << "  STORAGE\n";
     std::cout << "  View your seeds, harvested ingredients,\n";
@@ -90,12 +116,14 @@ void ShopRenderer::ShowHowToPlay() const
     std::cout << "  Business Hours:      8 AM - 4 PM\n";
     std::cout << "  Closing Preparation: 4 PM - 5 PM\n\n";
 
-    std::cout << "  Use numbered options to navigate.\n\n";
+    std::cout << "  Menus: Up/Down or W/S to navigate.\n";
+    std::cout << "  Enter selects, Escape goes back or exits.\n";
+    std::cout << "  Use arrow keys or WASD to select garden plots.\n\n";
 
     std::cout << "  DEVELOPMENT NOTE:\n";
     std::cout << "  Planting, plant growth, and harvesting\n";
     std::cout << "  are currently available.\n";
-    std::cout << "  Brewing, customer orders, seed purchasing,\n";
+    std::cout << "  Brewing progress, customer orders, seed purchasing,\n";
     std::cout << "  and day transitions are under development.\n\n";
 
     std::cout << "  ========================================\n";
@@ -293,29 +321,32 @@ void ShopRenderer::ShowCounter(
 
 void ShopRenderer::ShowGarden(
     const Garden& garden,
-    const GameData& gameData
+    const GameData& gameData,
+    const GridMenu* selection
 ) const
 {
     std::cout << "  ----------------------- GARDEN -----------------------------\n\n";
 
     const int cellWidth = 24;
-    const int columns = 2;
+    const int columns = selection != nullptr ? selection->GetColumnCount() : 2;
 
     const std::vector<GardenPlot>& plots =
         garden.GetPlots();
 
     int plotCount = garden.GetPlotCount();
 
-    std::string border =
-        "+" + std::string(cellWidth, '-') +
-        "+" + std::string(cellWidth, '-') + "+";
+    std::string border = "+";
+    for (int column = 0; column < columns; column++)
+    {
+        border += std::string(cellWidth, '-') + "+";
+    }
 
     for (int row = 0; row < plotCount; row += columns)
     {
         std::cout << "      " << border << "\n";
 
         // Each plot contains five lines
-        for (int line = 0; line < 5; line++)
+        for (int line = 0; line < (selection != nullptr ? 6 : 5); line++)
         {
             std::cout << "      |";
 
@@ -345,6 +376,10 @@ void ShopRenderer::ShowGarden(
                     case 0:
                         content = "PLOT " +
                             std::to_string(plot.GetPlotId());
+                        if (selection != nullptr && index == selection->GetSelectedIndex())
+                        {
+                            content = ">> " + content + " <<";
+                        }
                         break;
 
                     case 1:
@@ -404,6 +439,9 @@ void ShopRenderer::ShowGarden(
                         }
 
                         break;
+                    case 5:
+                        content = selection->IsEnabled(index) ? "Selectable" : "Unavailable";
+                        break;
                     }
                 }
 
@@ -442,26 +480,77 @@ void ShopRenderer::ShowGarden(
 // BREWING STATION
 // ========================================
 
-void ShopRenderer::ShowBrewing() const
+void ShopRenderer::ShowBrewing(const BrewingStation& brewing, const GameData& gameData) const
 {
-    std::cout << "  ---------------------- BREWING -----------------------------\n\n";
+    std::cout << "  ---------------- BREWING ----------------\n";
+    BrewingState state = brewing.GetState();
+    if (state == BrewingState::Brewing)
+        std::cout << R"(                  (  )   ~
+                 (  (   ) )
+                  o  O  o
+)";
+    else
+        std::cout << "\n\n\n";
+    std::cout << R"(             .-----------------.
+          .-'                   '-.
+         (_________________________)
+          /                       \
+      O==|                         |==O
+          \                       /
+           '._                 _.'
+              '---------------'
+               /_/         \_\
+)";
+    std::cout << "  Status: " << (state == BrewingState::Idle ? "Idle" : state == BrewingState::Preparing ? "Preparing" : "Brewing") << '\n';
+    const Potion* potion = gameData.GetPotion(brewing.GetPotionId());
+    if (!potion) { std::cout << "  Select a recipe to begin.\n"; return; }
+    std::cout << "  Target: " << potion->GetName() << '\n';
+    std::cout << "  Recipe (added / required):\n";
+    for (const RecipeIngredient& item : potion->GetRecipe())
+    {
+        const Ingredient* ingredient = gameData.GetIngredient(item.ingredientId);
+        if (ingredient) std::cout << "    " << ingredient->GetName() << ": " << brewing.GetIngredientQuantity(item.ingredientId) << " / " << item.quantity << '\n';
+    }
+    for (const RecipeIngredient& item : brewing.GetContents())
+    {
+        bool required = false;
+        for (const RecipeIngredient& requirement : potion->GetRecipe())
+            if (requirement.ingredientId == item.ingredientId) required = true;
+        const Ingredient* ingredient = gameData.GetIngredient(item.ingredientId);
+        if (!required && ingredient) std::cout << "    " << ingredient->GetName() << ": " << item.quantity << " (extra)\n";
+    }
+    std::cout << "  Recipe match: " << (brewing.MatchesRecipe(*potion) ? "Exact" : "Incomplete or incorrect") << '\n';
+    std::cout << "  Ideal duration: " << potion->GetBrewingTime() << " min\n";
+    if (!brewing.GetContents().empty())
+        std::cout << "  Preparation quality: " << brewing.GetPreparationScore() << "%\n";
+    if (state == BrewingState::Brewing)
+    {
+        int elapsed = brewing.GetElapsedMinutes();
+        int ideal = potion->GetBrewingTime();
+        std::cout << "  Progress: " << CreateProgressBar(elapsed, ideal, 20) << " " << elapsed << " / " << ideal << " min\n";
+        if (brewing.GetHalfwayScore() >= 0)
+            std::cout << "  Halfway stir: " << brewing.GetHalfwayScore() << "%\n";
+        else if (brewing.CanStir(*potion))
+            std::cout << "  [!] Stir now! Optimal through minute " << BrewingStation::GetHalfwayMinute(*potion) + 5 << "\n";
+        else
+            std::cout << "  Stir at minute " << BrewingStation::GetHalfwayMinute(*potion) << "\n";
+        if (elapsed >= ideal)
+            std::cout << "  " << (elapsed == ideal ? "Ideal duration reached" : "Overbrewed by " + std::to_string(elapsed - ideal) + " min") << " - ready to bottle.\n";
+    }
+}
 
-    std::cout << "                     _____________\n";
-    std::cout << "                    /             \\\n";
-    std::cout << "                   (_______________)\n";
-    std::cout << "                   /               \\\n";
-    std::cout << "                  |                 |\n";
-    std::cout << "                  |                 |\n";
-    std::cout << "                   \\_______________/\n";
-    std::cout << "                     /           \\\n\n";
-
-    std::cout << "  Cauldron Status: Idle\n";
-    std::cout << "  Current Potion: None\n";
-    std::cout << "  Brewing Progress: 0%\n\n";
-
-    std::cout << "  Potion brewing is coming soon!\n\n";
-
-    std::cout << "  ------------------------------------------------------------\n";
+void ShopRenderer::ShowRecipe(const Potion& potion, const GameData& gameData, const Inventory& inventory) const
+{
+    std::cout << "  " << potion.GetName() << " - " << potion.GetRarityName() << '\n';
+    std::cout << "  " << potion.GetDescription() << '\n';
+    std::cout << "  Required ingredients (owned / required):\n";
+    for (const RecipeIngredient& item : potion.GetRecipe())
+    {
+        const Ingredient* ingredient = gameData.GetIngredient(item.ingredientId);
+        if (ingredient) std::cout << "    " << ingredient->GetName() << ": " << inventory.GetIngredientQuantity(item.ingredientId) << " / " << item.quantity << '\n';
+    }
+    std::cout << "  Brew time: " << potion.GetBrewingTime() << " min\n";
+    std::cout << "  Base price: " << potion.GetBasePrice() << " G\n";
 }
 
 
@@ -474,51 +563,58 @@ void ShopRenderer::ShowStorage(
     const Inventory& inventory
 ) const
 {
-    std::cout << "  ---------------------- STORAGE -----------------------------\n\n";
-
-    std::cout << "  "
-        << std::left
-        << std::setw(5) << "ID"
-        << std::setw(18) << "Ingredient"
+    std::cout << "  ---------------------- STORAGE -----------------------------\n";
+    std::cout << "  SEEDS AND INGREDIENTS\n";
+    std::cout << "  " << std::left
+        << std::setw(20) << "Ingredient"
         << std::setw(12) << "Rarity"
-        << std::right
-        << std::setw(8) << "Seeds"
-        << std::setw(12) << "Harvested"
-        << "\n";
+        << std::right << std::setw(8) << "Seeds"
+        << std::setw(12) << "Harvested" << "\n";
 
-    std::cout << "  ------------------------------------------------------------\n";
-
+    bool hasIngredients = false;
     for (const InventoryItem& item : inventory.GetItems())
     {
-        const Ingredient* ingredient =
-            gameData.GetIngredient(item.ingredientId);
-
-        if (ingredient == nullptr)
-        {
+        if (item.seedQuantity == 0 && item.ingredientQuantity == 0)
             continue;
-        }
 
-        std::cout << "  "
-            << std::left
-            << std::setw(5) << ingredient->GetId()
-            << std::setw(18) << ingredient->GetName()
+        const Ingredient* ingredient = gameData.GetIngredient(item.ingredientId);
+        if (!ingredient) continue;
+
+        hasIngredients = true;
+        std::cout << "  " << std::left
+            << std::setw(20) << ingredient->GetName()
             << std::setw(12) << ingredient->GetRarityName()
             << std::right
-            << std::setw(8) << item.seedQuantity
-            << std::setw(12) << item.ingredientQuantity
+            << std::setw(8) << (item.seedQuantity > 0 ? std::to_string(item.seedQuantity) : "-")
+            << std::setw(12) << (item.ingredientQuantity > 0 ? std::to_string(item.ingredientQuantity) : "-")
             << "\n";
     }
+    if (!hasIngredients) std::cout << "  No seeds or ingredients in storage.\n";
+    std::cout << "  Total Seeds: " << inventory.GetTotalSeeds()
+        << " | Total Ingredients: " << inventory.GetTotalIngredients() << "\n";
 
-    std::cout << "  ------------------------------------------------------------\n\n";
-
-    std::cout << "  Total Seeds: "
-        << inventory.GetTotalSeeds()
-        << "\n";
-
-    std::cout << "  Total Ingredients: "
-        << inventory.GetTotalIngredients()
-        << "\n\n";
-
+    std::cout << "  ------------------------------------------------------------\n";
+    std::cout << "  FINISHED POTIONS (" << inventory.GetTotalPotions() << ")\n";
+    if (inventory.GetPotions().empty())
+    {
+        std::cout << "  No finished potions in storage.\n";
+    }
+    else
+    {
+        std::cout << "  " << std::left << std::setw(8) << "Bottle"
+            << std::setw(28) << "Potion" << std::right
+            << std::setw(10) << "Quality" << "\n";
+        for (const PotionInstance& bottle : inventory.GetPotions())
+        {
+            const Potion* potion = gameData.GetPotion(bottle.potionId);
+            if (!potion) continue;
+            std::cout << "  " << std::left
+                << std::setw(8) << ("#" + std::to_string(bottle.instanceId))
+                << std::setw(28) << potion->GetName()
+                << std::right << std::setw(10)
+                << (std::to_string(bottle.quality) + "%") << "\n";
+        }
+    }
     std::cout << "  ------------------------------------------------------------\n";
 }
 
@@ -527,33 +623,9 @@ void ShopRenderer::ShowStorage(
 // STATION NAVIGATION
 // ========================================
 
-void ShopRenderer::ShowStationNavigation(
-    bool atStorage,
-    bool atGarden
-) const
+void ShopRenderer::ShowStationNavigation() const
 {
-    std::cout << "\n  STATION NAVIGATION\n\n";
-
-    std::cout << "  1. Counter\n";
-    std::cout << "  2. Garden\n";
-    std::cout << "  3. Brewing\n";
-    std::cout << "  4. Storage\n";
-
-    std::cout << "\n  5. Wait (10 minutes)\n";
-
-    if (atStorage)
-    {
-        std::cout << "  6. Inspect Ingredient\n";
-    }
-    else if (atGarden)
-    {
-        std::cout << "  6. Plant Seed (5 minutes)\n";
-        std::cout << "  7. Harvest Crop (5 minutes)\n";
-    }
-
-    std::cout << "\n  0. Return to Main Menu\n\n";
-
-    std::cout << "  ============================================================\n\n";
+    std::cout << "\n  ACTIONS\n";
 }
 
 
@@ -830,6 +902,17 @@ void ShopRenderer::ShowExitConfirmation() const
     std::cout << "\n  Return to the main menu?\n";
     std::cout << "  Unsaved progress will be lost.\n\n";
 
-    std::cout << "  1. Yes, return to main menu\n";
-    std::cout << "  0. No, continue playing\n\n";
+
+}
+void ShopRenderer::ShowBrewResult(const Potion& potion, const BrewingResult& result, int instanceId) const
+{
+    std::cout << "  ================= BREW COMPLETE =================\n";
+    std::cout << "  " << potion.GetName() << "\n\n";
+    const char* labels[] = { "Preparation", "Halfway stir", "Final stir", "Recipe accuracy", "Duration accuracy" };
+    int scores[] = { result.preparation, result.halfway, result.finalStir, result.recipeAccuracy, result.durationAccuracy };
+    for (int i = 0; i < 5; ++i)
+        std::cout << "  " << std::left << std::setw(20) << labels[i] << CreateProgressBar(scores[i], 100, 20) << " " << scores[i] << "%\n";
+    const char* grade = result.quality >= 95 ? "MASTERWORK" : result.quality >= 85 ? "EXCELLENT" : result.quality >= 70 ? "GOOD" : result.quality >= 50 ? "AVERAGE" : result.quality >= 25 ? "POOR" : "RUINED";
+    std::cout << "\n  FINAL QUALITY: " << result.quality << "% - " << grade << "\n";
+    std::cout << "  Bottle #" << instanceId << " added to Storage.\n";
 }

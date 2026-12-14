@@ -1,31 +1,20 @@
 #include "Inventory.h"
-
+#include <algorithm>
 #include <limits>
 
 // ========================================
-// INITIALIZATION
+// INITIALIZATION AND RESET
 // ========================================
-
 void Inventory::Initialize(const GameData& gameData)
 {
     mItems.clear();
-
+    mValidPotionIds.clear();
     for (const Ingredient& ingredient : gameData.GetIngredients())
-    {
-        InventoryItem item;
-
-        item.ingredientId = ingredient.GetId();
-        item.seedQuantity = 0;
-        item.ingredientQuantity = 0;
-
-        mItems.push_back(item);
-    }
+        mItems.push_back({ ingredient.GetId(), 0, 0 });
+    for (const Potion& potion : gameData.GetPotions())
+        mValidPotionIds.push_back(potion.GetId());
+    Reset();
 }
-
-
-// ========================================
-// RESET INVENTORY
-// ========================================
 
 void Inventory::Reset()
 {
@@ -34,23 +23,20 @@ void Inventory::Reset()
         item.seedQuantity = 0;
         item.ingredientQuantity = 0;
     }
+    mPotions.clear();
+    mNextPotionInstanceId = 1;
 }
 
-
 // ========================================
-// FIND INVENTORY ITEM
+// INGREDIENT LOOKUP
 // ========================================
-
 InventoryItem* Inventory::FindItem(int ingredientId)
 {
     for (InventoryItem& item : mItems)
     {
         if (item.ingredientId == ingredientId)
-        {
             return &item;
-        }
     }
-
     return nullptr;
 }
 
@@ -59,215 +45,160 @@ const InventoryItem* Inventory::FindItem(int ingredientId) const
     for (const InventoryItem& item : mItems)
     {
         if (item.ingredientId == ingredientId)
-        {
             return &item;
-        }
     }
-
     return nullptr;
 }
 
-
 // ========================================
-// ADD SEEDS
+// SEEDS
 // ========================================
-
 bool Inventory::AddSeeds(int ingredientId, int quantity)
 {
     InventoryItem* item = FindItem(ingredientId);
-
-    if (item == nullptr || quantity <= 0)
-    {
+    if (item == nullptr || quantity <= 0 || quantity > std::numeric_limits<int>::max() - item->seedQuantity)
         return false;
-    }
-
-    if (quantity > std::numeric_limits<int>::max()
-        - item->seedQuantity)
-    {
-        return false;
-    }
-
     item->seedQuantity += quantity;
-
     return true;
 }
-
-
-// ========================================
-// REMOVE SEEDS
-// ========================================
 
 bool Inventory::RemoveSeeds(int ingredientId, int quantity)
 {
     InventoryItem* item = FindItem(ingredientId);
-
-    if (item == nullptr || quantity <= 0)
-    {
+    if (item == nullptr || quantity <= 0 || item->seedQuantity < quantity)
         return false;
-    }
-
-    if (item->seedQuantity < quantity)
-    {
-        return false;
-    }
-
     item->seedQuantity -= quantity;
-
     return true;
 }
 
-
-// ========================================
-// CHECK SEED QUANTITY
-// ========================================
-
 bool Inventory::HasSeeds(int ingredientId, int quantity) const
 {
-    const InventoryItem* item = FindItem(ingredientId);
-
-    if (item == nullptr || quantity <= 0)
-    {
-        return false;
-    }
-
-    return item->seedQuantity >= quantity;
+    return quantity > 0 && GetSeedQuantity(ingredientId) >= quantity;
 }
 
 int Inventory::GetSeedQuantity(int ingredientId) const
 {
     const InventoryItem* item = FindItem(ingredientId);
-
-    if (item == nullptr)
-    {
-        return 0;
-    }
-
-    return item->seedQuantity;
+    return item == nullptr ? 0 : item->seedQuantity;
 }
 
+int Inventory::GetTotalSeeds() const
+{
+    int total = 0;
+    for (const InventoryItem& item : mItems)
+    {
+        if (item.seedQuantity > std::numeric_limits<int>::max() - total)
+            return std::numeric_limits<int>::max();
+        total += item.seedQuantity;
+    }
+    return total;
+}
 
 // ========================================
-// ADD INGREDIENTS
+// INGREDIENTS
 // ========================================
-
 bool Inventory::AddIngredients(int ingredientId, int quantity)
 {
     InventoryItem* item = FindItem(ingredientId);
-
-    if (item == nullptr || quantity <= 0)
-    {
+    if (item == nullptr || quantity <= 0 || quantity > std::numeric_limits<int>::max() - item->ingredientQuantity)
         return false;
-    }
-
-    if (quantity > std::numeric_limits<int>::max()
-        - item->ingredientQuantity)
-    {
-        return false;
-    }
-
     item->ingredientQuantity += quantity;
-
     return true;
 }
-
-
-// ========================================
-// REMOVE INGREDIENTS
-// ========================================
 
 bool Inventory::RemoveIngredients(int ingredientId, int quantity)
 {
     InventoryItem* item = FindItem(ingredientId);
-
-    if (item == nullptr || quantity <= 0)
-    {
+    if (item == nullptr || quantity <= 0 || item->ingredientQuantity < quantity)
         return false;
-    }
-
-    if (item->ingredientQuantity < quantity)
-    {
-        return false;
-    }
-
     item->ingredientQuantity -= quantity;
-
     return true;
 }
 
-
-// ========================================
-// CHECK INGREDIENT QUANTITY
-// ========================================
-
 bool Inventory::HasIngredients(int ingredientId, int quantity) const
 {
-    const InventoryItem* item = FindItem(ingredientId);
-
-    if (item == nullptr || quantity <= 0)
-    {
-        return false;
-    }
-
-    return item->ingredientQuantity >= quantity;
+    return quantity > 0 && GetIngredientQuantity(ingredientId) >= quantity;
 }
 
 int Inventory::GetIngredientQuantity(int ingredientId) const
 {
     const InventoryItem* item = FindItem(ingredientId);
-
-    if (item == nullptr)
-    {
-        return 0;
-    }
-
-    return item->ingredientQuantity;
+    return item == nullptr ? 0 : item->ingredientQuantity;
 }
 
-
-// ========================================
-// GET INVENTORY ITEMS
-// ========================================
+int Inventory::GetTotalIngredients() const
+{
+    int total = 0;
+    for (const InventoryItem& item : mItems)
+    {
+        if (item.ingredientQuantity > std::numeric_limits<int>::max() - total)
+            return std::numeric_limits<int>::max();
+        total += item.ingredientQuantity;
+    }
+    return total;
+}
 
 const std::vector<InventoryItem>& Inventory::GetItems() const
 {
     return mItems;
 }
 
-
 // ========================================
-// GET INVENTORY TOTALS
+// POTION INVENTORY
 // ========================================
-
-int Inventory::GetTotalSeeds() const
+int Inventory::AddPotion(int potionId, int quality)
 {
-    int total = 0;
+    if (quality < 0 || quality > 100 ||
+        std::find(mValidPotionIds.begin(), mValidPotionIds.end(), potionId) == mValidPotionIds.end() ||
+        mNextPotionInstanceId == std::numeric_limits<int>::max())
+        return 0;
 
-    for (const InventoryItem& item : mItems)
-    {
-        if (item.seedQuantity > std::numeric_limits<int>::max() - total)
-        {
-            return std::numeric_limits<int>::max();
-        }
-
-        total += item.seedQuantity;
-    }
-
-    return total;
+    int instanceId = mNextPotionInstanceId;
+    mPotions.push_back({ instanceId, potionId, quality });
+    ++mNextPotionInstanceId;
+    return instanceId;
 }
 
-int Inventory::GetTotalIngredients() const
+bool Inventory::RemovePotion(int instanceId)
 {
-    int total = 0;
-
-    for (const InventoryItem& item : mItems)
+    for (auto it = mPotions.begin(); it != mPotions.end(); ++it)
     {
-        if (item.ingredientQuantity > std::numeric_limits<int>::max() - total)
+        if (it->instanceId == instanceId)
         {
-            return std::numeric_limits<int>::max();
+            mPotions.erase(it);
+            return true;
         }
-
-        total += item.ingredientQuantity;
     }
+    return false;
+}
 
-    return total;
+const PotionInstance* Inventory::GetPotionInstance(int instanceId) const
+{
+    for (const PotionInstance& potion : mPotions)
+    {
+        if (potion.instanceId == instanceId)
+            return &potion;
+    }
+    return nullptr;
+}
+
+const std::vector<PotionInstance>& Inventory::GetPotions() const
+{
+    return mPotions;
+}
+
+int Inventory::GetPotionQuantity(int potionId) const
+{
+    int quantity = 0;
+    for (const PotionInstance& potion : mPotions)
+    {
+        if (potion.potionId == potionId)
+            ++quantity;
+    }
+    return quantity;
+}
+
+int Inventory::GetTotalPotions() const
+{
+    return static_cast<int>(mPotions.size());
 }

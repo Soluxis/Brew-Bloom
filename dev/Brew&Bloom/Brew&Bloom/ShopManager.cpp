@@ -1,796 +1,729 @@
 #include "ShopManager.h"
 #include "InputManager.h"
-
+#include "GridMenu.h"
+#include "QuickTimeEvent.h"
 #include <iostream>
 #include <string>
 #include <algorithm>
+#include <sstream>
+#include <vector>
+
+// ========================================
+// HORIZONTAL CONSOLE LAYOUT
+// ========================================
+namespace
+{
+    // Restore the console stream even if rendering throws an exception.
+    class ConsoleCapture
+    {
+    private:
+        std::ostringstream mBuffer;
+        std::streambuf* mPrevious;
+        std::ios::fmtflags mFlags;
+        char mFill;
+
+    public:
+        ConsoleCapture()
+            : mPrevious(std::cout.rdbuf(mBuffer.rdbuf())),
+            mFlags(std::cout.flags()), mFill(std::cout.fill()) {
+        }
+
+        ~ConsoleCapture()
+        {
+            std::cout.rdbuf(mPrevious);
+            std::cout.flags(mFlags);
+            std::cout.fill(mFill);
+        }
+
+        std::string GetText() const { return mBuffer.str(); }
+    };
+
+    std::string CaptureOutput(const std::function<void()>& render)
+    {
+        ConsoleCapture capture;
+        render();
+        return capture.GetText();
+    }
+
+    std::vector<std::string> GetPanelLines(const std::string& text)
+    {
+        std::vector<std::string> lines;
+        std::istringstream stream(text);
+        std::string line;
+        while (std::getline(stream, line))
+        {
+            // Remove empty spacer lines to keep panels compact.
+            if (line.find_first_not_of(" \t\r") != std::string::npos)
+            {
+                lines.push_back(line);
+            }
+        }
+        return lines;
+    }
+
+    void ShowPanels(const std::string& leftText,
+        const std::string& rightText)
+    {
+        const auto left = GetPanelLines(leftText);
+        const auto right = GetPanelLines(rightText);
+        std::size_t leftWidth = 64;
+        for (const std::string& line : left)
+        {
+            leftWidth = std::max(leftWidth, line.size());
+        }
+        const std::size_t rows = std::max(left.size(), right.size());
+        for (std::size_t i = 0; i < rows; ++i)
+        {
+            const std::string line = i < left.size() ? left[i] : "";
+            std::cout << line << std::string(leftWidth - line.size(), ' ')
+                << " | ";
+            if (i < right.size()) { std::cout << right[i]; }
+            std::cout << '\n';
+        }
+    }
+}
 
 // ========================================
 // CONSTRUCTOR
 // ========================================
-
 ShopManager::ShopManager()
-    : mGold(100),
-    mDay(1),
-    mShopLevel(1),
-    mCurrentTime(DAY_START),
-    mCurrentStation(Station::Counter)
+    : mGold(100), mDay(1), mShopLevel(1),
+    mCurrentTime(DAY_START), mCurrentStation(Station::Counter)
 {
     mInventory.Initialize(mGameData);
     mGarden.Initialize(4);
 }
 
-
 // ========================================
-// APPLICATION ENTRY
+// RUN
 // ========================================
-
 void ShopManager::Run()
 {
     MainMenu();
 }
 
+// ========================================
+// RUN INTERACTIVE MENU
+// ========================================
+int ShopManager::RunMenu(Menu& menu,
+    const std::function<void()>& renderScreen, int cancelId,
+    const std::function<void(int)>& renderDetails, bool sideBySide)
+{
+    if (!menu.HasSelection())
+    {
+        return cancelId;
+    }
+    bool needsRedraw = true;
+    while (true)
+    {
+        if (needsRedraw)
+        {
+            mRenderer.ClearScreen();
+            renderScreen();
+            if (sideBySide)
+            {
+                const std::string left = CaptureOutput([&]()
+                    {
+                        if (renderDetails) { renderDetails(menu.GetSelectedId()); }
+                    });
+                const std::string right = CaptureOutput([&]()
+                    {
+                        mRenderer.ShowStationNavigation();
+                        mRenderer.ShowMenu(menu);
+                    });
+                ShowPanels(left, right);
+            }
+            else
+            {
+                mRenderer.ShowMenu(menu);
+                if (renderDetails) { renderDetails(menu.GetSelectedId()); }
+            }
+            std::cout << "\n  Up/Down or W/S: Navigate | Enter: Select | Escape: Back/Exit | [--]: Unavailable\n";
+            std::cout << std::flush;
+            needsRedraw = false;
+        }
+        InputAction action = InputManager::GetInputAction();
+        if (action == InputAction::Cancel)
+        {
+            return cancelId;
+        }
+        int previousIndex = menu.GetSelectedIndex();
+        if (menu.HandleInput(action))
+        {
+            return menu.GetSelectedId();
+        }
+        if (previousIndex != menu.GetSelectedIndex())
+        {
+            needsRedraw = true;
+        }
+    }
+}
 
 // ========================================
 // MAIN MENU
 // ========================================
-
 void ShopManager::MainMenu()
 {
+    Menu menu;
+    menu.AddOption(1, "New Game");
+    menu.AddOption(2, "Continue Game", false);
+    menu.AddOption(3, "How to Play");
+    menu.AddOption(0, "Exit");
     bool running = true;
-
     while (running)
     {
-        mRenderer.ClearScreen();
-        mRenderer.ShowMainMenu();
-
-        int choice = InputManager::GetMenuChoice(0, 3);
-
+        int choice = RunMenu(menu, [this]()
+            {
+                mRenderer.ShowMainMenu();
+            }, 0);
         switch (choice)
         {
-        case 1:
-            StartNewGame();
-            break;
-
-        case 2:
-            mRenderer.ShowMessage(
-                "Continue Game - Coming Soon!"
-            );
-
-            InputManager::WaitForEnter();
-            break;
-
+        case 1: StartNewGame(); break;
         case 3:
             mRenderer.ClearScreen();
             mRenderer.ShowHowToPlay();
-
             InputManager::WaitForEnter();
             break;
-
-        case 0:
-            running = false;
-            break;
+        case 0: running = false; break;
         }
     }
-
     mRenderer.ClearScreen();
-
-    mRenderer.ShowMessage(
-        "Thank you for playing Brew & Bloom!"
-    );
+    mRenderer.ShowMessage("Thank you for playing Brew & Bloom!");
 }
-
 
 // ========================================
 // START NEW GAME
 // ========================================
-
 void ShopManager::StartNewGame()
 {
-    // Reset shop state
     mGold = 100;
     mDay = 1;
     mShopLevel = 1;
     mCurrentTime = DAY_START;
-
     mCurrentStation = Station::Counter;
-
-    // Reset inventory and garden
     mInventory.Reset();
+    mBrewing.Reset();
     mGarden.Initialize(4);
-
-    // Starting seeds
-    mInventory.AddSeeds(1, 3); // Bloodleaf
-    mInventory.AddSeeds(2, 2); // Windroot
-    mInventory.AddSeeds(3, 2); // Sunpetal
-
-    // Enter gameplay
+    mInventory.AddSeeds(1, 3);
+    mInventory.AddSeeds(2, 2);
+    mInventory.AddSeeds(3, 2);
     ShopLoop();
 }
 
-
 // ========================================
-// MAIN SHOP LOOP
+// SHOP LOOP
 // ========================================
-
 void ShopManager::ShopLoop()
 {
     bool playing = true;
 
     while (playing)
     {
-        mRenderer.ClearScreen();
+        bool atGarden = mCurrentStation == Station::Garden;
+        bool atBrewing = mCurrentStation == Station::Brewing;
+        bool atStorage = mCurrentStation == Station::Storage;
 
-        mRenderer.ShowShopHeader(
-            mDay,
-            mCurrentTime,
-            mShopLevel,
-            mGold
-        );
+        Menu menu;
+        menu.AddOption(1, "Counter", mCurrentStation != Station::Counter);
+        menu.AddOption(2, "Garden", !atGarden);
+        menu.AddOption(3, "Brewing", mCurrentStation != Station::Brewing);
+        menu.AddOption(4, "Storage", !atStorage);
+        menu.AddOption(5, "Wait (up to 10 minutes)", mCurrentTime < DAY_END);
 
-        RenderCurrentStation();
-
-        bool atStorage =
-            mCurrentStation == Station::Storage;
-
-        bool atGarden =
-            mCurrentStation == Station::Garden;
-
-        mRenderer.ShowStationNavigation(
-            atStorage,
-            atGarden
-        );
-
-        // Determine available menu options
-        int maximumChoice = 5;
-
-        if (atStorage)
+        if (atGarden)
         {
-            maximumChoice = 6;
+            bool canPlant = CanAdvanceTime(PLANT_TIME) &&
+                mGarden.GetAvailablePlotCount() > 0 &&
+                mInventory.GetTotalSeeds() > 0;
+
+            bool canHarvest = CanAdvanceTime(HARVEST_TIME) &&
+                mGarden.GetMaturePlotCount(mGameData) > 0;
+
+            menu.AddOption(6, "Plant Seed (5 minutes)", canPlant);
+            menu.AddOption(7, "Harvest Crop (5 minutes)", canHarvest);
         }
-        else if (atGarden)
+        else if (atBrewing)
         {
-            maximumChoice = 7;
+            BrewingState state = mBrewing.GetState();
+            menu.AddOption(8, "Select Recipe", state == BrewingState::Idle);
+            menu.AddOption(9, "Add Ingredient (5 min)", state == BrewingState::Preparing && CanAdvanceTime(5) && mInventory.GetTotalIngredients() > 0);
+            menu.AddOption(10, "Start Brewing", state == BrewingState::Preparing && !mBrewing.GetContents().empty() && mCurrentTime < DAY_END);
+            const Potion* target = mGameData.GetPotion(mBrewing.GetPotionId());
+            menu.AddOption(12, "Stir Potion", target && mBrewing.CanStir(*target));
+            menu.AddOption(13, "Bottle Potion (5 min)", target && mBrewing.CanBottle(*target) && CanAdvanceTime(5));
+            menu.AddOption(11, "Discard Brew", state != BrewingState::Idle);
         }
-
-        int choice = InputManager::GetMenuChoice(
-            0,
-            maximumChoice
-        );
-
-        // Handle closed input stream
-        if (std::cin.eof() || std::cin.fail())
+        else if (atStorage)
         {
-            return;
+            menu.AddOption(6, "Inspect Ingredient",
+                mInventory.GetTotalSeeds() > 0 || mInventory.GetTotalIngredients() > 0);
+            menu.AddOption(14, "View Finished Potions", mInventory.GetTotalPotions() > 0);
         }
 
-        switch (choice)
-        {
-        case 1:
-            ChangeStation(Station::Counter);
-            break;
+        menu.AddOption(0, "Return to Main Menu");
 
-        case 2:
-            ChangeStation(Station::Garden);
-            break;
-
-        case 3:
-            ChangeStation(Station::Brewing);
-            break;
-
-        case 4:
-            ChangeStation(Station::Storage);
-            break;
-
-        case 5:
-            Wait();
-            break;
-
-        case 6:
-            if (atStorage)
+        int choice = RunMenu(menu, [this]()
             {
-                InspectIngredient();
-            }
-            else if (atGarden)
+                mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
+                const Potion* target = mGameData.GetPotion(mBrewing.GetPotionId());
+                if (target && mBrewing.CanStir(*target))
+                    mRenderer.ShowMessage("[!] " + target->GetName() + " needs stirring!");
+                if (target && mBrewing.CanBottle(*target) && mBrewing.GetElapsedMinutes() >= target->GetBrewingTime())
+                    mRenderer.ShowMessage("[!] " + target->GetName() + " ready to bottle!");
+            }, 0, [this](int)
+                {
+                    RenderCurrentStation();
+                }, true);
+
+            switch (choice)
             {
-                PlantSeed();
-            }
-
-            break;
-
-        case 7:
-            if (atGarden)
+            case 1: ChangeStation(Station::Counter); break;
+            case 2: ChangeStation(Station::Garden); break;
+            case 3: ChangeStation(Station::Brewing); break;
+            case 4: ChangeStation(Station::Storage); break;
+            case 5: Wait(); break;
+            case 6:
+                if (atGarden) { PlantSeed(); }
+                else if (atStorage) { InspectIngredient(); }
+                break;
+            case 7:
+                if (atGarden) { HarvestCrop(); }
+                break;
+            case 8: if (atBrewing) SelectRecipe(); break;
+            case 9: if (atBrewing) AddBrewingIngredient(); break;
+            case 10: if (atBrewing) StartBrew(); break;
+            case 11: if (atBrewing) DiscardBrew(); break;
+            case 12: if (atBrewing) StirBrew(); break;
+            case 13: if (atBrewing) BottleBrew(); break;
+            case 14: if (mCurrentStation == Station::Storage) InspectPotions(); break;
+            case 0:
             {
-                HarvestCrop();
+                Menu confirmation;
+                confirmation.AddOption(0, "No, continue playing");
+                confirmation.AddOption(1, "Yes, return to main menu");
+
+                int result = RunMenu(confirmation, [this]()
+                    {
+                        mRenderer.ShowExitConfirmation();
+                    }, 0);
+
+                if (result == 1) { playing = false; }
+                break;
             }
-
-            break;
-
-        case 0:
-            mRenderer.ShowExitConfirmation();
-
-            if (InputManager::GetMenuChoice(0, 1) == 1)
-            {
-                playing = false;
             }
-
-            break;
-        }
     }
 }
 
 // ========================================
 // RENDER CURRENT STATION
 // ========================================
-
 void ShopManager::RenderCurrentStation()
 {
     switch (mCurrentStation)
     {
-    case Station::Counter:
-        mRenderer.ShowCounter(
-            mCurrentTime,
-            SHOP_OPEN,
-            SHOP_CLOSE,
-            DAY_END
-        );
-        break;
-
-    case Station::Garden:
-        mRenderer.ShowGarden(
-            mGarden,
-            mGameData
-        );
-        break;
-
-    case Station::Brewing:
-        mRenderer.ShowBrewing();
-        break;
-
-    case Station::Storage:
-        mRenderer.ShowStorage(
-            mGameData,
-            mInventory
-        );
-        break;
+    case Station::Counter: mRenderer.ShowCounter(mCurrentTime, SHOP_OPEN, SHOP_CLOSE, DAY_END); break;
+    case Station::Garden: mRenderer.ShowGarden(mGarden, mGameData); break;
+    case Station::Brewing: mRenderer.ShowBrewing(mBrewing, mGameData); break;
+    case Station::Storage: mRenderer.ShowStorage(mGameData, mInventory); break;
     }
 }
-
 
 // ========================================
 // CHANGE STATION
 // ========================================
-
 void ShopManager::ChangeStation(Station station)
 {
     mCurrentStation = station;
 }
 
-
 // ========================================
-// CHECK AVAILABLE TIME
+// TIME MANAGEMENT
 // ========================================
-
 bool ShopManager::CanAdvanceTime(int minutes) const
 {
-    if (minutes <= 0)
-    {
-        return false;
-    }
-
-    return minutes <= DAY_END - mCurrentTime;
+    return minutes > 0 && minutes <= DAY_END - mCurrentTime;
 }
 
-
-// ========================================
-// ADVANCE TIME
-// ========================================
-
-void ShopManager::AdvanceTime(
-    int minutes,
-    int excludedPlotId
-)
+void ShopManager::AdvanceTime(int minutes, int excludedPlotId)
 {
-    if (!CanAdvanceTime(minutes))
-    {
-        return;
-    }
-
-    // Update shop clock
+    if (!CanAdvanceTime(minutes)) { return; }
     mCurrentTime += minutes;
-
-    // Update garden
-    mGarden.UpdateGrowth(
-        minutes,
-        mGameData,
-        excludedPlotId
-    );
-
-    // Future systems:
-    // Update brewing progress
-    // Update customer patience
-    // Process customer arrivals
+    mGarden.UpdateGrowth(minutes, mGameData, excludedPlotId);
+    mBrewing.Update(minutes);
 }
-
-
-// ========================================
-// WAIT
-// ========================================
 
 void ShopManager::Wait()
 {
     if (mCurrentTime >= DAY_END)
     {
-        mRenderer.ShowMessage(
-            "The day has already ended!"
-        );
-
+        mRenderer.ShowMessage("The day has already ended!");
         InputManager::WaitForEnter();
         return;
     }
-
-    int remainingTime =
-        DAY_END - mCurrentTime;
-
-    int minutesToWait =
-        std::min(WAIT_TIME, remainingTime);
-
-    int previousMatureCount =
-        mGarden.GetMaturePlotCount(mGameData);
-
+    int minutesToWait = std::min(WAIT_TIME, DAY_END - mCurrentTime);
+    int previousMatureCount = mGarden.GetMaturePlotCount(mGameData);
     AdvanceTime(minutesToWait);
-
-    mRenderer.ShowMessage(
-        std::to_string(minutesToWait) +
-        " minutes have passed."
-    );
-
-    int newlyMature =
-        mGarden.GetMaturePlotCount(mGameData) -
-        previousMatureCount;
-
+    mRenderer.ShowMessage(std::to_string(minutesToWait) + " minutes have passed.");
+    int newlyMature = mGarden.GetMaturePlotCount(mGameData) - previousMatureCount;
     if (newlyMature > 0)
     {
-        mRenderer.ShowMessage(
-            std::to_string(newlyMature) +
-            " crop(s) are now ready to harvest!"
-        );
+        mRenderer.ShowMessage(std::to_string(newlyMature) + " crop(s) are now ready to harvest!");
     }
-
     if (mCurrentTime >= DAY_END)
     {
-        mRenderer.ShowMessage(
-            "The workday has ended."
-        );
-
-        mRenderer.ShowMessage(
-            "Day transitions are coming soon!"
-        );
+        mRenderer.ShowMessage("The workday has ended.");
+        mRenderer.ShowMessage("Day transitions are coming soon!");
     }
-
     InputManager::WaitForEnter();
 }
-
 
 // ========================================
 // INSPECT INGREDIENT
 // ========================================
-
 void ShopManager::InspectIngredient()
 {
+    int ingredientId = SelectIngredient(false);
+    if (ingredientId == 0) { return; }
+    const Ingredient* ingredient = mGameData.GetIngredient(ingredientId);
+    if (ingredient == nullptr) { return; }
     mRenderer.ClearScreen();
-
-    mRenderer.ShowShopHeader(
-        mDay,
-        mCurrentTime,
-        mShopLevel,
-        mGold
-    );
-
-    mRenderer.ShowIngredientSelection(mGameData);
-
-    int choice = InputManager::GetMenuChoice(
-        0,
-        mGameData.GetIngredientCount()
-    );
-
-    if (choice == 0)
-    {
-        return;
-    }
-
-    const Ingredient* ingredient =
-        mGameData.GetIngredient(choice);
-
-    if (ingredient == nullptr)
-    {
-        mRenderer.ShowMessage(
-            "Ingredient could not be found."
-        );
-
-        InputManager::WaitForEnter();
-        return;
-    }
-
-    mRenderer.ClearScreen();
-
-    mRenderer.ShowShopHeader(
-        mDay,
-        mCurrentTime,
-        mShopLevel,
-        mGold
-    );
-
-    mRenderer.ShowIngredientDetails(
-        *ingredient,
-        mInventory
-    );
-
+    mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
+    mRenderer.ShowIngredientDetails(*ingredient, mInventory);
     InputManager::WaitForEnter();
 }
 
+// ========================================
+// SELECT INGREDIENT
+// ========================================
+int ShopManager::SelectIngredient(bool planting, int plotId)
+{
+    Menu menu;
+    for (const Ingredient& ingredient : mGameData.GetIngredients())
+    {
+        int id = ingredient.GetId();
+        int seeds = mInventory.GetSeedQuantity(id);
+        if (!planting && seeds == 0 && mInventory.GetIngredientQuantity(id) == 0)
+            continue;
+        std::string label = ingredient.GetName();
+        if (planting)
+        {
+            label += " (" + std::to_string(seeds) + " seeds)";
+        }
+        menu.AddOption(id, label, !planting || seeds > 0);
+    }
+    return RunMenu(menu, [this, planting, plotId]()
+        {
+            mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
+            mRenderer.ShowMessage(planting
+                ? "SELECT SEED - PLOT " + std::to_string(plotId)
+                : "INSPECT INGREDIENT");
+        }, 0, [this](int id)
+            {
+                const Ingredient* ingredient = mGameData.GetIngredient(id);
+                if (ingredient != nullptr)
+                {
+                    mRenderer.ShowIngredientDetails(*ingredient, mInventory);
+                }
+            }, true);
+}
 
 // ========================================
 // PLANT SEED
 // ========================================
-
 void ShopManager::PlantSeed()
 {
-    // Check available time
     if (!CanAdvanceTime(PLANT_TIME))
     {
-        mRenderer.ShowMessage(
-            "There is not enough time left to plant!"
-        );
-
-        InputManager::WaitForEnter();
-        return;
+        mRenderer.ShowMessage("There is not enough time left to plant!");
+        InputManager::WaitForEnter(); return;
     }
-
-    // Check for available plots
     if (mGarden.GetAvailablePlotCount() == 0)
     {
-        mRenderer.ShowMessage(
-            "All garden plots are occupied!"
-        );
-
-        InputManager::WaitForEnter();
-        return;
+        mRenderer.ShowMessage("All garden plots are occupied!");
+        InputManager::WaitForEnter(); return;
     }
-
-    // Check for available seeds
     if (mInventory.GetTotalSeeds() == 0)
     {
-        mRenderer.ShowMessage(
-            "You do not have any seeds to plant!"
-        );
-
-        InputManager::WaitForEnter();
-        return;
+        mRenderer.ShowMessage("You do not have any seeds to plant!");
+        InputManager::WaitForEnter(); return;
     }
-
-
-    // ========================================
-    // SELECT PLOT
-    // ========================================
-
-    mRenderer.ClearScreen();
-
-    mRenderer.ShowShopHeader(
-        mDay,
-        mCurrentTime,
-        mShopLevel,
-        mGold
-    );
-
-    mRenderer.ShowPlotSelection(
-        mGarden,
-        mGameData
-    );
-
-    int plotId = InputManager::GetMenuChoice(
-        0,
-        mGarden.GetPlotCount()
-    );
-
-    if (plotId == 0)
-    {
-        return;
-    }
-
-    const GardenPlot* plot =
-        mGarden.GetPlot(plotId);
-
+    int plotId = SelectGardenPlot(false);
+    if (plotId == 0) { return; }
+    const GardenPlot* plot = mGarden.GetPlot(plotId);
     if (plot == nullptr || !plot->IsEmpty())
     {
-        mRenderer.ShowMessage(
-            "That plot is already occupied!"
-        );
-
-        InputManager::WaitForEnter();
-        return;
+        mRenderer.ShowMessage("That plot is already occupied!");
+        InputManager::WaitForEnter(); return;
     }
-
-
-    // ========================================
-    // SELECT SEED
-    // ========================================
-
-    mRenderer.ClearScreen();
-
-    mRenderer.ShowShopHeader(
-        mDay,
-        mCurrentTime,
-        mShopLevel,
-        mGold
-    );
-
-    mRenderer.ShowSeedSelection(
-        mGameData,
-        mInventory,
-        plotId
-    );
-
-    int ingredientId = InputManager::GetMenuChoice(
-        0,
-        mGameData.GetIngredientCount()
-    );
-
-    if (ingredientId == 0)
-    {
-        return;
-    }
-
-    const Ingredient* ingredient =
-        mGameData.GetIngredient(ingredientId);
-
+    int ingredientId = SelectIngredient(true, plotId);
+    if (ingredientId == 0) { return; }
+    const Ingredient* ingredient = mGameData.GetIngredient(ingredientId);
     if (ingredient == nullptr)
     {
-        mRenderer.ShowMessage(
-            "Invalid ingredient selected."
-        );
-
-        InputManager::WaitForEnter();
-        return;
+        mRenderer.ShowMessage("Invalid ingredient selected.");
+        InputManager::WaitForEnter(); return;
     }
-
     if (!mInventory.HasSeeds(ingredientId, 1))
     {
-        mRenderer.ShowMessage(
-            "You do not own any of those seeds!"
-        );
-
-        InputManager::WaitForEnter();
-        return;
+        mRenderer.ShowMessage("You do not own any of those seeds!");
+        InputManager::WaitForEnter(); return;
     }
-
-
-    // ========================================
-    // COMPLETE PLANTING
-    // ========================================
-
-    if (mGarden.PlantSeed(
-        plotId,
-        ingredientId,
-        mGameData,
-        mInventory
-    ))
+    if (mGarden.PlantSeed(plotId, ingredientId, mGameData, mInventory))
     {
-        int previousMatureCount =
-            mGarden.GetMaturePlotCount(mGameData);
-
-        // Advance time without growing the new crop
+        int previousMatureCount = mGarden.GetMaturePlotCount(mGameData);
         AdvanceTime(PLANT_TIME, plotId);
-
-        mRenderer.ShowMessage(
-            ingredient->GetName() +
-            " successfully planted in Plot " +
-            std::to_string(plotId) + "!"
-        );
-
-        mRenderer.ShowMessage(
-            std::to_string(PLANT_TIME) +
-            " minutes have passed."
-        );
-
-        int newlyMature =
-            mGarden.GetMaturePlotCount(mGameData) -
-            previousMatureCount;
-
+        mRenderer.ShowMessage(ingredient->GetName() + " successfully planted in Plot " + std::to_string(plotId) + "!");
+        mRenderer.ShowMessage(std::to_string(PLANT_TIME) + " minutes have passed.");
+        int newlyMature = mGarden.GetMaturePlotCount(mGameData) - previousMatureCount;
         if (newlyMature > 0)
         {
-            mRenderer.ShowMessage(
-                std::to_string(newlyMature) +
-                " crop(s) are now ready to harvest!"
-            );
+            mRenderer.ShowMessage(std::to_string(newlyMature) + " crop(s) are now ready to harvest!");
         }
     }
-    else
-    {
-        mRenderer.ShowMessage(
-            "Unable to plant the selected seed."
-        );
-    }
-
+    else { mRenderer.ShowMessage("Unable to plant the selected seed."); }
     InputManager::WaitForEnter();
 }
 
 // ========================================
 // HARVEST CROP
 // ========================================
-
 void ShopManager::HarvestCrop()
 {
-    // Check available time
     if (!CanAdvanceTime(HARVEST_TIME))
     {
-        mRenderer.ShowMessage(
-            "There is not enough time left to harvest!"
-        );
-
-        InputManager::WaitForEnter();
-        return;
+        mRenderer.ShowMessage("There is not enough time left to harvest!");
+        InputManager::WaitForEnter(); return;
     }
-
-    // Check for mature crops
     if (mGarden.GetMaturePlotCount(mGameData) == 0)
     {
-        mRenderer.ShowMessage(
-            "There are no crops ready to harvest!"
-        );
-
-        InputManager::WaitForEnter();
-        return;
+        mRenderer.ShowMessage("There are no crops ready to harvest!");
+        InputManager::WaitForEnter(); return;
     }
-
-
-    // ========================================
-    // SELECT CROP
-    // ========================================
-
-    mRenderer.ClearScreen();
-
-    mRenderer.ShowShopHeader(
-        mDay,
-        mCurrentTime,
-        mShopLevel,
-        mGold
-    );
-
-    mRenderer.ShowHarvestSelection(
-        mGarden,
-        mGameData
-    );
-
-    int plotId = InputManager::GetMenuChoice(
-        0,
-        mGarden.GetPlotCount()
-    );
-
-    if (plotId == 0)
-    {
-        return;
-    }
-
-
-    // ========================================
-    // VALIDATE CROP
-    // ========================================
-
-    const GardenPlot* plot =
-        mGarden.GetPlot(plotId);
-
+    int plotId = SelectGardenPlot(true);
+    if (plotId == 0) { return; }
+    const GardenPlot* plot = mGarden.GetPlot(plotId);
     if (plot == nullptr || plot->IsEmpty())
     {
-        mRenderer.ShowMessage(
-            "There is nothing planted in that plot!"
-        );
-
-        InputManager::WaitForEnter();
-        return;
+        mRenderer.ShowMessage("There is nothing planted in that plot!");
+        InputManager::WaitForEnter(); return;
     }
-
-    const Ingredient* ingredient =
-        mGameData.GetIngredient(
-            plot->GetIngredientId()
-        );
-
+    const Ingredient* ingredient = mGameData.GetIngredient(plot->GetIngredientId());
     if (ingredient == nullptr)
     {
-        mRenderer.ShowMessage(
-            "Invalid ingredient definition."
-        );
-
-        InputManager::WaitForEnter();
-        return;
+        mRenderer.ShowMessage("Invalid ingredient definition.");
+        InputManager::WaitForEnter(); return;
     }
-
-    if (!plot->IsMature(
-        ingredient->GetGrowthTime()
-    ))
+    if (!plot->IsMature(ingredient->GetGrowthTime()))
     {
-        int remainingGrowth =
-            ingredient->GetGrowthTime() -
-            plot->GetGrowthProgress();
-
-        mRenderer.ShowMessage(
-            ingredient->GetName() +
-            " is not ready to harvest!"
-        );
-
-        mRenderer.ShowMessage(
-            std::to_string(remainingGrowth) +
-            " minutes of growth remaining."
-        );
-
-        InputManager::WaitForEnter();
-        return;
+        int remainingGrowth = ingredient->GetGrowthTime() - plot->GetGrowthProgress();
+        mRenderer.ShowMessage(ingredient->GetName() + " is not ready to harvest!");
+        mRenderer.ShowMessage(std::to_string(remainingGrowth) + " minutes of growth remaining.");
+        InputManager::WaitForEnter(); return;
     }
-
-
-    // ========================================
-    // COMPLETE HARVEST
-    // ========================================
-
-    if (mGarden.HarvestCrop(
-        plotId,
-        mGameData,
-        mInventory
-    ))
+    if (mGarden.HarvestCrop(plotId, mGameData, mInventory))
     {
-        // Count mature crops after removing
-        // the harvested crop
-        int previousMatureCount =
-            mGarden.GetMaturePlotCount(mGameData);
-
-        // Advance time and grow remaining crops
+        int previousMatureCount = mGarden.GetMaturePlotCount(mGameData);
         AdvanceTime(HARVEST_TIME);
-
-        mRenderer.ShowMessage(
-            "Successfully harvested " +
-            std::to_string(
-                ingredient->GetHarvestYield()
-            ) +
-            " " +
-            ingredient->GetName() +
-            "!"
-        );
-
-        mRenderer.ShowMessage(
-            "Ingredients added to Storage."
-        );
-
-        mRenderer.ShowMessage(
-            "Plot " +
-            std::to_string(plotId) +
-            " is now available."
-        );
-
-        mRenderer.ShowMessage(
-            std::to_string(HARVEST_TIME) +
-            " minutes have passed."
-        );
-
-        // Notify player of newly mature crops
-        int newlyMature =
-            mGarden.GetMaturePlotCount(mGameData) -
-            previousMatureCount;
-
+        mRenderer.ShowMessage("Successfully harvested " + std::to_string(ingredient->GetHarvestYield()) + " " + ingredient->GetName() + "!");
+        mRenderer.ShowMessage("Ingredients added to Storage.");
+        mRenderer.ShowMessage("Plot " + std::to_string(plotId) + " is now available.");
+        mRenderer.ShowMessage(std::to_string(HARVEST_TIME) + " minutes have passed.");
+        int newlyMature = mGarden.GetMaturePlotCount(mGameData) - previousMatureCount;
         if (newlyMature > 0)
         {
-            mRenderer.ShowMessage(
-                std::to_string(newlyMature) +
-                " additional crop(s) are now "
-                "ready to harvest!"
-            );
+            mRenderer.ShowMessage(std::to_string(newlyMature) + " additional crop(s) are now ready to harvest!");
         }
     }
-    else
-    {
-        mRenderer.ShowMessage(
-            "Unable to harvest the selected crop."
-        );
-    }
-
+    else { mRenderer.ShowMessage("Unable to harvest the selected crop."); }
     InputManager::WaitForEnter();
+}
+
+// ========================================
+// SELECT GARDEN PLOT
+// ========================================
+int ShopManager::SelectGardenPlot(bool harvesting)
+{
+    GridMenu menu(2);
+    for (const GardenPlot& plot : mGarden.GetPlots())
+    {
+        bool eligible = plot.IsEmpty();
+        if (harvesting)
+        {
+            const Ingredient* ingredient = mGameData.GetIngredient(plot.GetIngredientId());
+            eligible = ingredient != nullptr && plot.IsMature(ingredient->GetGrowthTime());
+        }
+        menu.AddOption(plot.GetPlotId(), eligible);
+    }
+    if (!menu.HasEnabledOption()) { return 0; }
+    bool needsRedraw = true;
+    while (true)
+    {
+        if (needsRedraw)
+        {
+            mRenderer.ClearScreen();
+            mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
+            mRenderer.ShowMessage(harvesting ? "SELECT A MATURE CROP" : "SELECT AN EMPTY PLOT");
+            mRenderer.ShowGarden(mGarden, mGameData, &menu);
+            std::cout << "  Arrow keys / WASD: Move | Enter: Select | Escape: Cancel\n";
+            std::cout << std::flush;
+            needsRedraw = false;
+        }
+        InputAction action = InputManager::GetInputAction();
+        if (action == InputAction::Cancel) { return 0; }
+        int previousIndex = menu.GetSelectedIndex();
+        if (menu.HandleInput(action)) { return menu.GetSelectedId(); }
+        needsRedraw = previousIndex != menu.GetSelectedIndex();
+    }
+}
+
+// ========================================
+// BREWING ACTIONS
+// ========================================
+void ShopManager::SelectRecipe()
+{
+    Menu menu;
+    for (const Potion& potion : mGameData.GetPotions())
+        menu.AddOption(potion.GetId(), potion.GetName());
+    int id = RunMenu(menu, [this]()
+        {
+            mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
+            mRenderer.ShowMessage("SELECT RECIPE");
+        }, 0, [this](int selected)
+            {
+                const Potion* potion = mGameData.GetPotion(selected);
+                if (potion) mRenderer.ShowRecipe(*potion, mGameData, mInventory);
+            }, true);
+        if (id != 0) mBrewing.SelectRecipe(id, mGameData);
+}
+
+void ShopManager::AddBrewingIngredient()
+{
+    if (!CanAdvanceTime(5) || mBrewing.GetState() != BrewingState::Preparing) return;
+    Menu menu;
+    for (const Ingredient& ingredient : mGameData.GetIngredients())
+    {
+        int id = ingredient.GetId();
+        int quantity = mInventory.GetIngredientQuantity(id);
+        menu.AddOption(id, ingredient.GetName() + " (" + std::to_string(quantity) + ")", quantity > 0);
+    }
+    int id = RunMenu(menu, [this]()
+        {
+            mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
+            mRenderer.ShowMessage("ADD ONE INGREDIENT - 5 MINUTES");
+        }, 0, [this](int)
+            {
+                mRenderer.ShowBrewing(mBrewing, mGameData);
+            }, true);
+        const Ingredient* ingredient = mGameData.GetIngredient(id);
+        if (!ingredient || !mInventory.HasIngredients(id, 1)) return;
+        int length = 3;
+        switch (ingredient->GetRarity())
+        {
+        case Rarity::Uncommon: length = 5; break;
+        case Rarity::Rare: length = 7; break;
+        default: break;
+        }
+        mRenderer.ClearScreen();
+        mRenderer.ShowMessage("PREPARING " + ingredient->GetName());
+        int score = QuickTimeEvent::RunDirectionalQTE(length, 5.0f);
+        if (mBrewing.AddIngredient(id, mInventory, score))
+        {
+            AdvanceTime(5);
+            mRenderer.ShowMessage("Preparation score: " + std::to_string(score) + "%");
+            InputManager::WaitForEnter();
+        }
+}
+
+void ShopManager::StartBrew()
+{
+    if (mCurrentTime >= DAY_END) return;
+    if (mBrewing.StartBrewing())
+    {
+        mRenderer.ShowMessage("Brew started! Return at the halfway mark to stir.");
+        InputManager::WaitForEnter();
+    }
+}
+
+void ShopManager::DiscardBrew()
+{
+    if (mBrewing.GetState() == BrewingState::Idle) return;
+    Menu menu;
+    menu.AddOption(0, "Keep brew");
+    menu.AddOption(1, "Discard contents");
+    int choice = RunMenu(menu, [this]()
+        {
+            mRenderer.ShowMessage("Discard the brew? Ingredients will not be refunded.");
+        }, 0);
+    if (choice == 1) mBrewing.Reset();
+}
+
+void ShopManager::StirBrew()
+{
+    const Potion* potion = mGameData.GetPotion(mBrewing.GetPotionId());
+    if (!potion || !mBrewing.CanStir(*potion)) return;
+    int score = RunStirQTE(*potion);
+    if (mBrewing.RecordHalfwayStir(*potion, score))
+    {
+        mRenderer.ShowMessage("Stirring score: " + std::to_string(mBrewing.GetHalfwayScore()) + "% (after lateness cap)");
+        InputManager::WaitForEnter();
+    }
+}
+
+int ShopManager::RunStirQTE(const Potion& potion)
+{
+    int width = 40;
+    float speed = 40.0f;
+    switch (potion.GetRarity())
+    {
+    case PotionRarity::Uncommon: width = 30; speed = 55; break;
+    case PotionRarity::Rare: width = 20; speed = 75; break;
+    case PotionRarity::Legendary: width = 12; speed = 95; break;
+    default: break;
+    }
+    mRenderer.ClearScreen();
+    return QuickTimeEvent::RunTimingQTE(width, speed);
+}
+
+void ShopManager::BottleBrew()
+{
+    const Potion* potion = mGameData.GetPotion(mBrewing.GetPotionId());
+    if (!potion || !mBrewing.CanBottle(*potion) || !CanAdvanceTime(5)) return;
+    if (mBrewing.GetElapsedMinutes() < potion->GetBrewingTime() || mBrewing.GetHalfwayScore() < 0 || !mBrewing.MatchesRecipe(*potion))
+    {
+        Menu menu;
+        menu.AddOption(0, "Keep Brewing");
+        menu.AddOption(1, "Bottle Anyway");
+        if (RunMenu(menu, [this]() { mRenderer.ShowMessage("Incomplete brew: quality will suffer."); }, 0) != 1) return;
+    }
+    int score = RunStirQTE(*potion);
+    BrewingResult result{};
+    int id = mBrewing.Bottle(*potion, mInventory, score, result);
+    if (id == 0)
+    {
+        mRenderer.ShowMessage("Unable to store potion. Brew retained.");
+        InputManager::WaitForEnter();
+        return;
+    }
+    AdvanceTime(5);
+    mRenderer.ClearScreen();
+    mRenderer.ShowBrewResult(*potion, result, id);
+    InputManager::WaitForEnter();
+}
+
+void ShopManager::InspectPotions()
+{
+    Menu menu;
+    for (const PotionInstance& item : mInventory.GetPotions())
+    {
+        const Potion* potion = mGameData.GetPotion(item.potionId);
+        if (potion) menu.AddOption(item.instanceId, potion->GetName() + " #" + std::to_string(item.instanceId));
+    }
+    menu.AddOption(0, "Return to Storage");
+    RunMenu(menu, [this]() { mRenderer.ShowMessage("FINISHED POTIONS"); }, 0,
+        [this](int id) {
+            const PotionInstance* item = mInventory.GetPotionInstance(id);
+            if (!item) { mRenderer.ShowMessage("Total bottles: " + std::to_string(mInventory.GetTotalPotions())); return; }
+            const Potion* potion = mGameData.GetPotion(item->potionId);
+            if (potion) mRenderer.ShowMessage(potion->GetName() + " | Quality: " + std::to_string(item->quality) + "%");
+        }, true);
 }

@@ -1,17 +1,13 @@
 #pragma once
-
 #include "ShopRenderer.h"
 #include "GameData.h"
 #include "Inventory.h"
 #include "Garden.h"
+#include "Menu.h"
+#include "BrewingStation.h"
+#include <functional>
 
-enum class Station
-{
-    Counter,
-    Garden,
-    Brewing,
-    Storage
-};
+enum class Station { Counter, Garden, Brewing, Storage };
 
 class ShopManager
 {
@@ -20,54 +16,47 @@ private:
     GameData mGameData;
     Inventory mInventory;
     Garden mGarden;
-
-    // Time constants
+    BrewingStation mBrewing;
     static constexpr int DAY_START = 420;
     static constexpr int SHOP_OPEN = 480;
     static constexpr int SHOP_CLOSE = 960;
     static constexpr int DAY_END = 1020;
-
-    // Action durations
     static constexpr int PLANT_TIME = 5;
     static constexpr int HARVEST_TIME = 5;
     static constexpr int WAIT_TIME = 10;
-
-    // Shop state
     int mGold;
     int mDay;
     int mShopLevel;
     int mCurrentTime;
-
     Station mCurrentStation;
 
-    // Main application flow
     void MainMenu();
     void StartNewGame();
     void ShopLoop();
-
-    // Station management
+    int RunMenu(Menu& menu,
+        const std::function<void()>& renderScreen,
+        int cancelId = -1,
+        const std::function<void(int)>& renderDetails = {},
+        bool sideBySide = false);
     void RenderCurrentStation();
     void ChangeStation(Station station);
-
-    // Time management
     bool CanAdvanceTime(int minutes) const;
-
-    void AdvanceTime(
-        int minutes,
-        int excludedPlotId = 0
-    );
-
+    void AdvanceTime(int minutes, int excludedPlotId = 0);
     void Wait();
-
-    // Storage interactions
+    void SelectRecipe();
+    void AddBrewingIngredient();
+    void StartBrew();
+    void StirBrew();
+    void BottleBrew();
+    int RunStirQTE(const Potion& potion);
+    void InspectPotions();
+    void DiscardBrew();
     void InspectIngredient();
-
-    // Garden interactions
     void PlantSeed();
     void HarvestCrop();
-
+    int SelectGardenPlot(bool harvesting);
+    int SelectIngredient(bool planting, int plotId = 0);
 public:
     ShopManager();
-
     void Run();
 };
