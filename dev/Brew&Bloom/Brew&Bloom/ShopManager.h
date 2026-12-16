@@ -5,6 +5,7 @@
 #include "Garden.h"
 #include "Menu.h"
 #include "BrewingStation.h"
+#include "OrderManager.h"
 #include <functional>
 
 enum class Station { Counter, Garden, Brewing, Storage };
@@ -17,6 +18,7 @@ private:
     Inventory mInventory;
     Garden mGarden;
     BrewingStation mBrewing;
+    OrderManager mOrders;
     static constexpr int DAY_START = 420;
     static constexpr int SHOP_OPEN = 480;
     static constexpr int SHOP_CLOSE = 960;

@@ -203,6 +203,7 @@ void ShopManager::StartNewGame()
     mCurrentStation = Station::Counter;
     mInventory.Reset();
     mBrewing.Reset();
+    mOrders.Reset();
     mGarden.Initialize(4);
     mInventory.AddSeeds(1, 3);
     mInventory.AddSeeds(2, 2);

@@ -201,6 +201,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="BrewingStation.cpp" />
+    <ClCompile Include="Customer.cpp" />
     <ClCompile Include="GameData.cpp" />
     <ClCompile Include="Garden.cpp" />
     <ClCompile Include="GardenPlot.cpp" />
@@ -210,6 +211,7 @@
     <ClCompile Include="main.cpp" />
     <ClCompile Include="InputManager.cpp" />
     <ClCompile Include="Menu.cpp" />
+    <ClCompile Include="OrderManager.cpp" />
     <ClCompile Include="Potion.cpp" />
     <ClCompile Include="QuickTimeEvent.cpp" />
     <ClCompile Include="ShopManager.cpp" />
@@ -217,6 +219,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="BrewingStation.h" />
+    <ClInclude Include="Customer.h" />
     <ClInclude Include="GameData.h" />
     <ClInclude Include="Garden.h" />
     <ClInclude Include="GardenPlot.h" />
@@ -225,6 +228,7 @@
     <ClInclude Include="InputManager.h" />
     <ClInclude Include="Inventory.h" />
     <ClInclude Include="Menu.h" />
+    <ClInclude Include="OrderManager.h" />
     <ClInclude Include="Potion.h" />
     <ClInclude Include="PotionInstance.h" />
     <ClInclude Include="QuickTimeEvent.h" />
