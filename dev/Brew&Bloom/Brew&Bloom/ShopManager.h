@@ -6,6 +6,7 @@
 #include "Menu.h"
 #include "BrewingStation.h"
 #include "OrderManager.h"
+#include "ReputationManager.h"
 #include <functional>
 
 enum class Station { Counter, Garden, Brewing, Storage };
@@ -20,6 +21,8 @@ private:
     BrewingStation mBrewing;
     OrderManager mOrders;
     OrderUpdateResult mRecentOrderUpdate;
+    ReputationManager mReputation;
+    int mRecentDepartureReputation = 0;
     static constexpr int DAY_START = 420;
     static constexpr int SHOP_OPEN = 480;
     static constexpr int SHOP_CLOSE = 960;
@@ -30,7 +33,6 @@ private:
     static constexpr int SERVE_TIME = 5;
     int mGold;
     int mDay;
-    int mShopLevel;
     int mCurrentTime;
     Station mCurrentStation;
 

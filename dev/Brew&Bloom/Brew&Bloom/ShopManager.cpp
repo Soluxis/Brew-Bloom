@@ -88,7 +88,7 @@ namespace
 // CONSTRUCTOR
 // ========================================
 ShopManager::ShopManager()
-    : mGold(100), mDay(1), mShopLevel(1),
+    : mGold(100), mDay(1),
     mCurrentTime(DAY_START), mCurrentStation(Station::Counter)
 {
     mInventory.Initialize(mGameData);
@@ -199,7 +199,8 @@ void ShopManager::StartNewGame()
 {
     mGold = 100;
     mDay = 1;
-    mShopLevel = 1;
+    mReputation.Reset();
+    mRecentDepartureReputation = 0;
     mCurrentTime = DAY_START;
     mCurrentStation = Station::Counter;
     mInventory.Reset();
@@ -273,10 +274,11 @@ void ShopManager::ShopLoop()
 
         int choice = RunMenu(menu, [this]()
             {
-                mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
+                mRenderer.ShowShopHeader(mDay, mCurrentTime, mReputation, mGold);
 
                 mRenderer.ShowOrderNotifications(mOrders, mRecentOrderUpdate,
-                    mCurrentTime, mCurrentStation != Station::Counter);
+                    mCurrentTime, mCurrentStation != Station::Counter,
+                    mRecentDepartureReputation);
 
                 const Potion* target = mGameData.GetPotion(mBrewing.GetPotionId());
                 if (target && mBrewing.CanStir(*target))
@@ -378,7 +380,7 @@ void ShopManager::ServeCustomer()
 
     int customerId = RunMenu(customers, [this]()
         {
-            mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
+            mRenderer.ShowShopHeader(mDay, mCurrentTime, mReputation, mGold);
             mRenderer.ShowMessage("SELECT CUSTOMER");
         }, 0, [this](int id)
             {
@@ -414,7 +416,7 @@ void ShopManager::ServeCustomer()
 
         int bottleId = RunMenu(bottles, [this]()
             {
-                mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
+                mRenderer.ShowShopHeader(mDay, mCurrentTime, mReputation, mGold);
                 mRenderer.ShowMessage("SELECT BOTTLE (Enter to sell)");
             }, 0, [this, customerId](int id)
                 {
@@ -429,18 +431,44 @@ void ShopManager::ServeCustomer()
                     {
                         mRenderer.ShowMessage("Selected bottle #" + std::to_string(bottle->instanceId) +
                             " | Quality: " + std::to_string(bottle->quality) + "%");
+
+                        const Potion* potion = mGameData.GetPotion(bottle->potionId);
+                        if (selected != nullptr && potion != nullptr)
+                        {
+                            SaleRewards preview = ReputationManager::CalculateSaleRewards(
+                                potion->GetBasePrice(), bottle->quality,
+                                selected->GetRemainingPatience(mCurrentTime), selected->GetPatience());
+
+                            mRenderer.ShowSaleRewards(preview);
+                        }
                     }
                 }, true);
 
             if (bottleId == 0) { return; }
 
-            // Confirm sufficient time and room in the gold balance before committing.
+            // Preview the exact payout before committing the sale.
             const Potion* potion = mGameData.GetPotion(requestedPotionId);
+            const PotionInstance* bottle = mInventory.GetPotionInstance(bottleId);
+            customer = mOrders.GetCustomer(customerId);
+
             if (!CanAdvanceTime(SERVE_TIME) || potion == nullptr ||
-                potion->GetBasePrice() < 0 ||
-                mGold > std::numeric_limits<int>::max() - potion->GetBasePrice())
+                bottle == nullptr || customer == nullptr ||
+                bottle->potionId != requestedPotionId ||
+                !mOrders.CanFulfillOrder(customerId, mCurrentTime, mInventory))
             {
                 mRenderer.ShowMessage("Unable to complete the sale.");
+                InputManager::WaitForEnter();
+                return;
+            }
+
+            const SaleRewards preview = ReputationManager::CalculateSaleRewards(
+                potion->GetBasePrice(), bottle->quality,
+                customer->GetRemainingPatience(mCurrentTime), customer->GetPatience());
+
+            if (!preview.valid ||
+                preview.totalGold > static_cast<long long>((std::numeric_limits<int>::max)()) - mGold)
+            {
+                mRenderer.ShowMessage("Unable to accept payment for the sale.");
                 InputManager::WaitForEnter();
                 return;
             }
@@ -454,16 +482,29 @@ void ShopManager::ServeCustomer()
                 return;
             }
 
-            // Hand over the potion immediately, then spend five minutes serving.
-            mGold += sale.goldEarned;
+            // Use the receipt snapshot, never the removed bottle or served customer.
+            SaleRewards rewards = ReputationManager::CalculateSaleRewards(
+                sale.goldEarned, sale.quality, sale.remainingPatience, sale.totalPatience);
+
+            int oldLevel = mReputation.GetShopLevel();
+            mGold += static_cast<int>(rewards.totalGold);
+            int actualReputation = mReputation.ApplyReputation(rewards.reputationChange);
+
+            // The unlocked level is available to the next arrival.
             AdvanceTime(SERVE_TIME);
 
-            // Reacquire customer data in the renderer after possible new arrivals.
             mRenderer.ClearScreen();
-            mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
-            mRenderer.ShowSaleResult(sale, mOrders, mGameData, SERVE_TIME);
+            mRenderer.ShowShopHeader(mDay, mCurrentTime, mReputation, mGold);
+            mRenderer.ShowSaleResult(sale, rewards, actualReputation,
+                mOrders, mGameData, SERVE_TIME);
+
+            if (mReputation.GetShopLevel() > oldLevel)
+            {
+                mRenderer.ShowLevelUp(oldLevel, mReputation.GetShopLevel());
+            }
+
             mRenderer.ShowOrderNotifications(mOrders, mRecentOrderUpdate,
-                mCurrentTime, true);
+                mCurrentTime, true, mRecentDepartureReputation);
             InputManager::WaitForEnter();
 }
 
@@ -476,7 +517,7 @@ void ShopManager::RenderCurrentStation()
     {
     case Station::Counter:
         mRenderer.ShowCounter(mCurrentTime, SHOP_OPEN, SHOP_CLOSE, DAY_END,
-            mShopLevel, mOrders, mGameData, mInventory);
+            mReputation.GetShopLevel(), mOrders, mGameData, mInventory);
         break;
     case Station::Garden: mRenderer.ShowGarden(mGarden, mGameData); break;
     case Station::Brewing: mRenderer.ShowBrewing(mBrewing, mGameData); break;
@@ -509,7 +550,12 @@ void ShopManager::AdvanceTime(int minutes, int excludedPlotId)
 
     mRecentOrderUpdate = mOrders.UpdateOrders(
         mCurrentTime, SHOP_OPEN, SHOP_CLOSE, DAY_END,
-        mShopLevel, mGameData.GetPotions());
+        mReputation.GetShopLevel(), mGameData.GetPotions());
+
+    // Apply once, when time advances; rendering only displays the result.
+    mRecentDepartureReputation = mReputation.ApplyDeparturePenalties(
+        mRecentOrderUpdate.expiredCustomerIds.size() +
+        mRecentOrderUpdate.endOfDayCustomerIds.size());
 }
 
 void ShopManager::Wait()
@@ -547,7 +593,7 @@ void ShopManager::InspectIngredient()
     const Ingredient* ingredient = mGameData.GetIngredient(ingredientId);
     if (ingredient == nullptr) { return; }
     mRenderer.ClearScreen();
-    mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
+    mRenderer.ShowShopHeader(mDay, mCurrentTime, mReputation, mGold);
     mRenderer.ShowIngredientDetails(*ingredient, mInventory);
     InputManager::WaitForEnter();
 }
@@ -573,7 +619,7 @@ int ShopManager::SelectIngredient(bool planting, int plotId)
     }
     return RunMenu(menu, [this, planting, plotId]()
         {
-            mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
+            mRenderer.ShowShopHeader(mDay, mCurrentTime, mReputation, mGold);
             mRenderer.ShowMessage(planting
                 ? "SELECT SEED - PLOT " + std::to_string(plotId)
                 : "INSPECT INGREDIENT");
@@ -721,7 +767,7 @@ int ShopManager::SelectGardenPlot(bool harvesting)
         if (needsRedraw)
         {
             mRenderer.ClearScreen();
-            mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
+            mRenderer.ShowShopHeader(mDay, mCurrentTime, mReputation, mGold);
             mRenderer.ShowMessage(harvesting ? "SELECT A MATURE CROP" : "SELECT AN EMPTY PLOT");
             mRenderer.ShowGarden(mGarden, mGameData, &menu);
             std::cout << "  Arrow keys / WASD: Move | Enter: Select | Escape: Cancel\n";
@@ -746,7 +792,7 @@ void ShopManager::SelectRecipe()
         menu.AddOption(potion.GetId(), potion.GetName());
     int id = RunMenu(menu, [this]()
         {
-            mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
+            mRenderer.ShowShopHeader(mDay, mCurrentTime, mReputation, mGold);
             mRenderer.ShowMessage("SELECT RECIPE");
         }, 0, [this](int selected)
             {
@@ -768,7 +814,7 @@ void ShopManager::AddBrewingIngredient()
     }
     int id = RunMenu(menu, [this]()
         {
-            mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
+            mRenderer.ShowShopHeader(mDay, mCurrentTime, mReputation, mGold);
             mRenderer.ShowMessage("ADD ONE INGREDIENT - 5 MINUTES");
         }, 0, [this](int)
             {

@@ -93,6 +93,9 @@ void ShopRenderer::ShowHowToPlay() const
     std::cout << "  Visit the counter to view their requests.\n";
     std::cout << "  Serve a matching finished potion to receive gold.\n";
     std::cout << "  Serving takes 5 in-game minutes.\n";
+    std::cout << "  Fast service earns tips and reputation.\n";
+    std::cout << "  Potion quality also affects reputation.\n";
+    std::cout << "  Growing reputation unlocks higher shop levels.\n";
     std::cout << "  Customers leave when their patience runs out.\n";
     std::cout << "  An exclamation mark means 10 minutes or less remain.\n\n";
 
@@ -246,7 +249,7 @@ std::string ShopRenderer::CreateProgressBar(
 void ShopRenderer::ShowShopHeader(
     int day,
     int currentTime,
-    int shopLevel,
+    const ReputationManager& reputation,
     int gold
 ) const
 {
@@ -257,8 +260,27 @@ void ShopRenderer::ShowShopHeader(
 
     std::cout << "  Day: " << day
         << "    Time: " << FormatTime(currentTime)
-        << "    Level: " << shopLevel
+        << "    Level: " << reputation.GetShopLevel()
         << "    Gold: " << gold << " G\n";
+
+    int nextThreshold = reputation.GetNextLevelThreshold();
+
+    std::cout << "  Reputation: " << reputation.GetReputation();
+
+    if (nextThreshold >= 0)
+    {
+        int levelStart = ReputationManager::GetLevelThreshold(reputation.GetShopLevel());
+        std::cout << "/" << nextThreshold << " "
+            << CreateProgressBar(reputation.GetReputation() - levelStart,
+                nextThreshold - levelStart, 10);
+    }
+    else
+    {
+        std::cout << " [MAX LEVEL]";
+    }
+
+    std::cout << "  " << ReputationManager::GetLevelName(reputation.GetShopLevel())
+        << "\n";
 
     std::cout << "  ============================================================\n\n";
 }
@@ -269,28 +291,37 @@ void ShopRenderer::ShowShopHeader(
 // ========================================
 void ShopRenderer::ShowOrderNotifications(
     const OrderManager& orders, const OrderUpdateResult& recentUpdate,
-    int currentTime, bool showWaitingCount) const
+    int currentTime, bool showWaitingCount, int departureReputation) const
 {
     if (recentUpdate.arrivals > 0 ||
         !recentUpdate.expiredCustomerIds.empty() ||
         !recentUpdate.endOfDayCustomerIds.empty())
     {
-        std::cout << "  Last time update - Customers:";
+        std::cout << "  Customers: ";
+        bool hasEvent = false;
         if (recentUpdate.arrivals > 0)
         {
-            std::cout << " +" << recentUpdate.arrivals << " arrived";
+            std::cout << "+" << recentUpdate.arrivals << " arrived";
+            hasEvent = true;
         }
 
         if (!recentUpdate.expiredCustomerIds.empty())
         {
-            std::cout << " | " << recentUpdate.expiredCustomerIds.size()
-                << " left (impatient)";
+            if (hasEvent) { std::cout << " | "; }
+            std::cout << recentUpdate.expiredCustomerIds.size() << " left (impatient)";
+            hasEvent = true;
         }
 
         if (!recentUpdate.endOfDayCustomerIds.empty())
         {
-            std::cout << " | " << recentUpdate.endOfDayCustomerIds.size()
-                << " left (day ended)";
+            if (hasEvent) { std::cout << " | "; }
+            std::cout << recentUpdate.endOfDayCustomerIds.size() << " left (day ended)";
+        }
+
+        if (!recentUpdate.expiredCustomerIds.empty() ||
+            !recentUpdate.endOfDayCustomerIds.empty())
+        {
+            std::cout << " | REP " << departureReputation;
         }
 
         std::cout << "\n";
@@ -452,14 +483,37 @@ void ShopRenderer::ShowOrderDetails(const Customer& customer,
         << " " << remaining << " / " << customer.GetPatience() << " min\n";
     std::cout << "  Bottles in stock: "
         << inventory.GetPotionQuantity(potion->GetId()) << "\n";
-    std::cout << "  Sale price: " << potion->GetBasePrice() << " G\n";
+    std::cout << "  Base price: " << potion->GetBasePrice() << " G\n";
     std::cout << "  ------------------------------------------------------------\n";
+}
+
+// ========================================
+// SALE REWARD BREAKDOWN
+// ========================================
+void ShopRenderer::ShowSaleRewards(const SaleRewards& rewards) const
+{
+    if (!rewards.valid) { return; }
+
+    std::cout << "  Base price: " << rewards.basePrice << " G\n";
+    std::cout << "  Tip (" << rewards.tipPercent << "%): +"
+        << rewards.tipGold << " G\n";
+    std::cout << "  Total payment: +" << rewards.totalGold << " G\n";
+
+    std::ios::fmtflags flags = std::cout.flags();
+
+    std::cout << std::showpos
+        << "  Reputation from wait time: " << rewards.patienceReputation << "\n"
+        << "  Reputation from quality:   " << rewards.qualityReputation << "\n"
+        << "  Reputation reward: " << rewards.reputationChange << "\n";
+
+    std::cout.flags(flags);
 }
 
 // ========================================
 // SALE RESULT
 // ========================================
 void ShopRenderer::ShowSaleResult(const OrderSaleResult& sale,
+    const SaleRewards& rewards, int actualReputation,
     const OrderManager& orders, const GameData& gameData, int serviceTime) const
 {
     const Customer* customer = orders.GetCustomer(sale.customerId);
@@ -474,8 +528,26 @@ void ShopRenderer::ShowSaleResult(const OrderSaleResult& sale,
     std::cout << "  Quality: " << sale.quality << "%\n";
     std::cout << "  Patience at delivery: " << sale.remainingPatience
         << " / " << sale.totalPatience << " min\n";
-    std::cout << "  Gold earned: +" << sale.goldEarned << " G\n";
+    ShowSaleRewards(rewards);
+
+    std::ios::fmtflags flags = std::cout.flags();
+    std::cout << "  Actual reputation change: " << std::showpos
+        << actualReputation << "\n";
+    std::cout.flags(flags);
     std::cout << "  Time spent: " << serviceTime << " minutes\n";
+    std::cout << "  ============================================================\n";
+}
+
+// ========================================
+// SHOP LEVEL UP
+// ========================================
+void ShopRenderer::ShowLevelUp(int oldLevel, int newLevel) const
+{
+    std::cout << "\n  ====================== LEVEL UP! ===========================\n";
+    std::cout << "  Shop Level " << oldLevel << " -> " << newLevel << "\n";
+    std::cout << "  " << ReputationManager::GetLevelName(newLevel) << "\n";
+    std::cout << "  Counter capacity: " << OrderManager::GetCapacity(newLevel) << "\n";
+    std::cout << "  Customer arrival and potion demand settings upgraded.\n";
     std::cout << "  ============================================================\n";
 }
 
