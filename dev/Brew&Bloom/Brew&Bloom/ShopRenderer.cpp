@@ -89,7 +89,12 @@ void ShopRenderer::ShowHowToPlay() const
     std::cout << "  Welcome to your very own potion shop!\n\n";
 
     std::cout << "  COUNTER\n";
-    std::cout << "  Accept and fulfill customer orders.\n\n";
+    std::cout << "  Customers arrive during business hours.\n";
+    std::cout << "  Visit the counter to view their requests.\n";
+    std::cout << "  Serve a matching finished potion to receive gold.\n";
+    std::cout << "  Serving takes 5 in-game minutes.\n";
+    std::cout << "  Customers leave when their patience runs out.\n";
+    std::cout << "  An exclamation mark means 10 minutes or less remain.\n\n";
 
     std::cout << "  GARDEN\n";
     std::cout << "  Plant seeds in available garden plots.\n";
@@ -121,10 +126,10 @@ void ShopRenderer::ShowHowToPlay() const
     std::cout << "  Use arrow keys or WASD to select garden plots.\n\n";
 
     std::cout << "  DEVELOPMENT NOTE:\n";
-    std::cout << "  Planting, plant growth, and harvesting\n";
+    std::cout << "  Gardening, brewing, storage and customer sales\n";
     std::cout << "  are currently available.\n";
-    std::cout << "  Brewing progress, customer orders, seed purchasing,\n";
-    std::cout << "  and day transitions are under development.\n\n";
+    std::cout << "  Seed purchasing and day transitions\n";
+    std::cout << "  are under development.\n\n";
 
     std::cout << "  ========================================\n";
 }
@@ -260,6 +265,59 @@ void ShopRenderer::ShowShopHeader(
 
 
 // ========================================
+// CUSTOMER NOTIFICATIONS
+// ========================================
+void ShopRenderer::ShowOrderNotifications(
+    const OrderManager& orders, const OrderUpdateResult& recentUpdate,
+    int currentTime, bool showWaitingCount) const
+{
+    if (recentUpdate.arrivals > 0 ||
+        !recentUpdate.expiredCustomerIds.empty() ||
+        !recentUpdate.endOfDayCustomerIds.empty())
+    {
+        std::cout << "  Last time update - Customers:";
+        if (recentUpdate.arrivals > 0)
+        {
+            std::cout << " +" << recentUpdate.arrivals << " arrived";
+        }
+
+        if (!recentUpdate.expiredCustomerIds.empty())
+        {
+            std::cout << " | " << recentUpdate.expiredCustomerIds.size()
+                << " left (impatient)";
+        }
+
+        if (!recentUpdate.endOfDayCustomerIds.empty())
+        {
+            std::cout << " | " << recentUpdate.endOfDayCustomerIds.size()
+                << " left (day ended)";
+        }
+
+        std::cout << "\n";
+    }
+
+    int activeOrders = orders.GetActiveOrderCount();
+    int urgentOrders = orders.GetUrgentOrderCount(currentTime);
+
+    if ((showWaitingCount && activeOrders > 0) || urgentOrders > 0)
+    {
+        std::cout << "  [!] ";
+        if (showWaitingCount && activeOrders > 0)
+        {
+            std::cout << activeOrders << " order(s) waiting";
+            if (urgentOrders > 0) { std::cout << " | "; }
+        }
+
+        if (urgentOrders > 0)
+        {
+            std::cout << urgentOrders << " urgent (10 min or less)";
+        }
+
+        std::cout << "\n";
+    }
+}
+
+// ========================================
 // COUNTER STATION
 // ========================================
 
@@ -267,7 +325,11 @@ void ShopRenderer::ShowCounter(
     int currentTime,
     int openingTime,
     int closingTime,
-    int endTime
+    int endTime,
+    int shopLevel,
+    const OrderManager& orders,
+    const GameData& gameData,
+    const Inventory& inventory
 ) const
 {
     std::cout << "  ---------------------- COUNTER -----------------------------\n\n";
@@ -293,7 +355,7 @@ void ShopRenderer::ShowCounter(
     else if (currentTime < endTime)
     {
         std::cout << "  Shop Status: Closed\n";
-        std::cout << "  Closing Preparation\n\n";
+        std::cout << "  Closing Preparation - No new customers\n\n";
 
         std::cout << "  Day ends in: "
             << endTime - currentTime
@@ -305,15 +367,117 @@ void ShopRenderer::ShowCounter(
         std::cout << "  End of Day\n\n";
     }
 
-    std::cout << "  Active Orders: 0\n\n";
+    int activeOrders = orders.GetActiveOrderCount();
+    int capacity = OrderManager::GetCapacity(shopLevel);
 
-    std::cout << "  No customers are currently waiting.\n\n";
+    std::cout << "  Active Orders: " << activeOrders << " / " << capacity;
 
-    std::cout << "  Customer orders are coming soon!\n\n";
+    if (activeOrders >= capacity)
+    {
+        std::cout << "  [COUNTER FULL]";
+    }
+
+    std::cout << "\n\n";
+
+    if (activeOrders == 0)
+    {
+        std::cout << "  No customers are currently waiting.\n\n";
+    }
+    else
+    {
+        std::ios::fmtflags previousFlags = std::cout.flags();
+
+        std::cout << std::left
+            << "  " << std::setw(4) << "ID"
+            << std::setw(9) << "Customer"
+            << std::setw(24) << "Requested Potion"
+            << std::setw(6) << "Stock"
+            << "Patience Left\n";
+
+        std::cout << "  " << std::string(59, '-') << "\n";
+
+        for (const Customer& customer : orders.GetCustomers())
+        {
+            if (!customer.IsWaiting())
+            {
+                continue;
+            }
+
+            const Potion* potion = gameData.GetPotion(customer.GetPotionId());
+            std::string potionName = potion ? potion->GetName() : "Unknown";
+
+            int remaining = customer.GetRemainingPatience(currentTime);
+
+            std::cout << "  " << std::setw(4) << customer.GetId()
+                << std::setw(9) << customer.GetName()
+                << std::setw(24) << potionName.substr(0, 23)
+                << std::setw(6) << inventory.GetPotionQuantity(customer.GetPotionId())
+                << CreateProgressBar(remaining, customer.GetPatience(), 8)
+                << " " << std::setw(4) << (std::to_string(remaining) + "m");
+
+            if (remaining <= OrderManager::URGENT_PATIENCE_MINUTES)
+            {
+                std::cout << " !";
+            }
+
+            std::cout << "\n";
+        }
+
+        std::cout.flags(previousFlags);
+        std::cout << "\n  ! = 10 minutes or less remaining.\n";
+        std::cout << "  Stock = matching finished bottles in storage.\n\n";
+    }
 
     std::cout << "  ------------------------------------------------------------\n";
 }
 
+
+// ========================================
+// CUSTOMER ORDER DETAILS
+// ========================================
+void ShopRenderer::ShowOrderDetails(const Customer& customer,
+    const GameData& gameData, const Inventory& inventory, int currentTime) const
+{
+    const Potion* potion = gameData.GetPotion(customer.GetPotionId());
+    if (potion == nullptr) { return; }
+
+    int remaining = customer.GetRemainingPatience(currentTime);
+
+    std::cout << "  ---------------------- ORDER DETAILS -----------------------\n";
+    std::cout << "  Customer #" << customer.GetId() << ": "
+        << customer.GetName() << "\n";
+    std::cout << "  Request: " << potion->GetName() << "\n";
+    std::cout << "  Rarity: " << potion->GetRarityName() << "\n";
+    std::cout << "  Patience: " << CreateProgressBar(remaining, customer.GetPatience(), 12)
+        << " " << remaining << " / " << customer.GetPatience() << " min\n";
+    std::cout << "  Bottles in stock: "
+        << inventory.GetPotionQuantity(potion->GetId()) << "\n";
+    std::cout << "  Sale price: " << potion->GetBasePrice() << " G\n";
+    std::cout << "  ------------------------------------------------------------\n";
+}
+
+// ========================================
+// SALE RESULT
+// ========================================
+void ShopRenderer::ShowSaleResult(const OrderSaleResult& sale,
+    const OrderManager& orders, const GameData& gameData, int serviceTime) const
+{
+    const Customer* customer = orders.GetCustomer(sale.customerId);
+    const Potion* potion = gameData.GetPotion(sale.potionId);
+
+    std::cout << "  ============================================================\n";
+    std::cout << "                        ORDER COMPLETE\n";
+    std::cout << "  ============================================================\n";
+    std::cout << "  Customer: " << (customer ? customer->GetName() : "Unknown") << "\n";
+    std::cout << "  Potion: " << (potion ? potion->GetName() : "Unknown")
+        << " #" << sale.bottleId << "\n";
+    std::cout << "  Quality: " << sale.quality << "%\n";
+    std::cout << "  Patience at delivery: " << sale.remainingPatience
+        << " / " << sale.totalPatience << " min\n";
+    std::cout << "  Gold earned: +" << sale.goldEarned << " G\n";
+    std::cout << "  Time spent: " << serviceTime << " minutes\n";
+    std::cout << "  ============================================================\n";
+}
 
 // ========================================
 // GARDEN STATION

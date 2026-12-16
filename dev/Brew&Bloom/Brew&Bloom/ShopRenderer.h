@@ -5,6 +5,7 @@
 #include "Menu.h"
 #include "GridMenu.h"
 #include "BrewingStation.h"
+#include "OrderManager.h"
 #include <string>
 class ShopRenderer
 {
@@ -20,8 +21,17 @@ public:
     void ShowHowToPlay() const;
     void ShowShopHeader(int day, int currentTime, int shopLevel, int gold) const;
     void ShowStationNavigation() const;
+    void ShowOrderNotifications(const OrderManager& orders,
+        const OrderUpdateResult& recentUpdate, int currentTime,
+        bool showWaitingCount) const;
     void ShowExitConfirmation() const;
-    void ShowCounter(int currentTime, int openingTime, int closingTime, int endTime) const;
+    void ShowCounter(int currentTime, int openingTime, int closingTime,
+        int endTime, int shopLevel, const OrderManager& orders,
+        const GameData& gameData, const Inventory& inventory) const;
+    void ShowOrderDetails(const Customer& customer, const GameData& gameData,
+        const Inventory& inventory, int currentTime) const;
+    void ShowSaleResult(const OrderSaleResult& sale, const OrderManager& orders,
+        const GameData& gameData, int serviceTime) const;
     void ShowGarden(const Garden& garden, const GameData& gameData, const GridMenu* selection = nullptr) const;
     void ShowBrewing(const BrewingStation& brewing, const GameData& gameData) const;
     void ShowBrewResult(const Potion& potion, const BrewingResult& result, int instanceId) const;

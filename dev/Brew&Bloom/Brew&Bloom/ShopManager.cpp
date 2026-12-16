@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <sstream>
 #include <vector>
+#include <limits>
 
 // ========================================
 // HORIZONTAL CONSOLE LAYOUT
@@ -204,6 +205,7 @@ void ShopManager::StartNewGame()
     mInventory.Reset();
     mBrewing.Reset();
     mOrders.Reset();
+    mRecentOrderUpdate = OrderUpdateResult{};
     mGarden.Initialize(4);
     mInventory.AddSeeds(1, 3);
     mInventory.AddSeeds(2, 2);
@@ -220,6 +222,7 @@ void ShopManager::ShopLoop()
 
     while (playing)
     {
+        bool atCounter = mCurrentStation == Station::Counter;
         bool atGarden = mCurrentStation == Station::Garden;
         bool atBrewing = mCurrentStation == Station::Brewing;
         bool atStorage = mCurrentStation == Station::Storage;
@@ -231,7 +234,12 @@ void ShopManager::ShopLoop()
         menu.AddOption(4, "Storage", !atStorage);
         menu.AddOption(5, "Wait (up to 10 minutes)", mCurrentTime < DAY_END);
 
-        if (atGarden)
+        if (atCounter)
+        {
+            menu.AddOption(15, "Serve Customer (5 min)",
+                HasFulfillableOrder());
+        }
+        else if (atGarden)
         {
             bool canPlant = CanAdvanceTime(PLANT_TIME) &&
                 mGarden.GetAvailablePlotCount() > 0 &&
@@ -266,6 +274,10 @@ void ShopManager::ShopLoop()
         int choice = RunMenu(menu, [this]()
             {
                 mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
+
+                mRenderer.ShowOrderNotifications(mOrders, mRecentOrderUpdate,
+                    mCurrentTime, mCurrentStation != Station::Counter);
+
                 const Potion* target = mGameData.GetPotion(mBrewing.GetPotionId());
                 if (target && mBrewing.CanStir(*target))
                     mRenderer.ShowMessage("[!] " + target->GetName() + " needs stirring!");
@@ -297,6 +309,7 @@ void ShopManager::ShopLoop()
             case 12: if (atBrewing) StirBrew(); break;
             case 13: if (atBrewing) BottleBrew(); break;
             case 14: if (mCurrentStation == Station::Storage) InspectPotions(); break;
+            case 15: if (atCounter) ServeCustomer(); break;
             case 0:
             {
                 Menu confirmation;
@@ -316,13 +329,155 @@ void ShopManager::ShopLoop()
 }
 
 // ========================================
+// CHECK IF A CUSTOMER CAN BE SERVED
+// ========================================
+bool ShopManager::HasFulfillableOrder() const
+{
+    if (mCurrentTime < SHOP_OPEN || !CanAdvanceTime(SERVE_TIME))
+    {
+        return false;
+    }
+
+    for (const Customer& customer : mOrders.GetCustomers())
+    {
+        if (mOrders.CanFulfillOrder(customer.GetId(), mCurrentTime, mInventory))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// ========================================
+// SERVE CUSTOMER
+// ========================================
+void ShopManager::ServeCustomer()
+{
+    if (!HasFulfillableOrder())
+    {
+        mRenderer.ShowMessage("No orders can currently be fulfilled.");
+        InputManager::WaitForEnter();
+        return;
+    }
+
+    // Select an order. Customers without matching stock are unavailable.
+    Menu customers;
+    for (const Customer& customer : mOrders.GetCustomers())
+    {
+        if (!customer.IsWaiting()) { continue; }
+
+        const Potion* potion = mGameData.GetPotion(customer.GetPotionId());
+        if (potion == nullptr) { continue; }
+
+        customers.AddOption(customer.GetId(),
+            customer.GetName() + " - " + potion->GetName(),
+            mOrders.CanFulfillOrder(customer.GetId(), mCurrentTime, mInventory));
+    }
+    customers.AddOption(0, "Back to Counter");
+
+    int customerId = RunMenu(customers, [this]()
+        {
+            mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
+            mRenderer.ShowMessage("SELECT CUSTOMER");
+        }, 0, [this](int id)
+            {
+                const Customer* customer = mOrders.GetCustomer(id);
+                if (customer != nullptr)
+                {
+                    mRenderer.ShowOrderDetails(*customer, mGameData, mInventory, mCurrentTime);
+                }
+            }, true);
+
+        if (customerId == 0) { return; }
+
+        const Customer* customer = mOrders.GetCustomer(customerId);
+        if (customer == nullptr ||
+            !mOrders.CanFulfillOrder(customerId, mCurrentTime, mInventory))
+        {
+            return;
+        }
+
+        const int requestedPotionId = customer->GetPotionId();
+
+        // Only bottles matching the requested potion appear in this menu.
+        Menu bottles;
+        for (const PotionInstance& bottle : mInventory.GetPotions())
+        {
+            if (bottle.potionId != requestedPotionId) { continue; }
+
+            bottles.AddOption(bottle.instanceId,
+                "Bottle #" + std::to_string(bottle.instanceId) +
+                " | Quality: " + std::to_string(bottle.quality) + "%");
+        }
+        bottles.AddOption(0, "Cancel Sale");
+
+        int bottleId = RunMenu(bottles, [this]()
+            {
+                mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
+                mRenderer.ShowMessage("SELECT BOTTLE (Enter to sell)");
+            }, 0, [this, customerId](int id)
+                {
+                    const Customer* selected = mOrders.GetCustomer(customerId);
+                    if (selected != nullptr)
+                    {
+                        mRenderer.ShowOrderDetails(*selected, mGameData, mInventory, mCurrentTime);
+                    }
+
+                    const PotionInstance* bottle = mInventory.GetPotionInstance(id);
+                    if (bottle != nullptr)
+                    {
+                        mRenderer.ShowMessage("Selected bottle #" + std::to_string(bottle->instanceId) +
+                            " | Quality: " + std::to_string(bottle->quality) + "%");
+                    }
+                }, true);
+
+            if (bottleId == 0) { return; }
+
+            // Confirm sufficient time and room in the gold balance before committing.
+            const Potion* potion = mGameData.GetPotion(requestedPotionId);
+            if (!CanAdvanceTime(SERVE_TIME) || potion == nullptr ||
+                potion->GetBasePrice() < 0 ||
+                mGold > std::numeric_limits<int>::max() - potion->GetBasePrice())
+            {
+                mRenderer.ShowMessage("Unable to complete the sale.");
+                InputManager::WaitForEnter();
+                return;
+            }
+
+            OrderSaleResult sale;
+            if (!mOrders.FulfillOrder(customerId, bottleId, mCurrentTime,
+                mGameData, mInventory, sale))
+            {
+                mRenderer.ShowMessage("That order can no longer be fulfilled.");
+                InputManager::WaitForEnter();
+                return;
+            }
+
+            // Hand over the potion immediately, then spend five minutes serving.
+            mGold += sale.goldEarned;
+            AdvanceTime(SERVE_TIME);
+
+            // Reacquire customer data in the renderer after possible new arrivals.
+            mRenderer.ClearScreen();
+            mRenderer.ShowShopHeader(mDay, mCurrentTime, mShopLevel, mGold);
+            mRenderer.ShowSaleResult(sale, mOrders, mGameData, SERVE_TIME);
+            mRenderer.ShowOrderNotifications(mOrders, mRecentOrderUpdate,
+                mCurrentTime, true);
+            InputManager::WaitForEnter();
+}
+
+// ========================================
 // RENDER CURRENT STATION
 // ========================================
 void ShopManager::RenderCurrentStation()
 {
     switch (mCurrentStation)
     {
-    case Station::Counter: mRenderer.ShowCounter(mCurrentTime, SHOP_OPEN, SHOP_CLOSE, DAY_END); break;
+    case Station::Counter:
+        mRenderer.ShowCounter(mCurrentTime, SHOP_OPEN, SHOP_CLOSE, DAY_END,
+            mShopLevel, mOrders, mGameData, mInventory);
+        break;
     case Station::Garden: mRenderer.ShowGarden(mGarden, mGameData); break;
     case Station::Brewing: mRenderer.ShowBrewing(mBrewing, mGameData); break;
     case Station::Storage: mRenderer.ShowStorage(mGameData, mInventory); break;
@@ -351,6 +506,10 @@ void ShopManager::AdvanceTime(int minutes, int excludedPlotId)
     mCurrentTime += minutes;
     mGarden.UpdateGrowth(minutes, mGameData, excludedPlotId);
     mBrewing.Update(minutes);
+
+    mRecentOrderUpdate = mOrders.UpdateOrders(
+        mCurrentTime, SHOP_OPEN, SHOP_CLOSE, DAY_END,
+        mShopLevel, mGameData.GetPotions());
 }
 
 void ShopManager::Wait()

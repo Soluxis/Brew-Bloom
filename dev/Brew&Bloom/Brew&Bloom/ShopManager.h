@@ -19,6 +19,7 @@ private:
     Garden mGarden;
     BrewingStation mBrewing;
     OrderManager mOrders;
+    OrderUpdateResult mRecentOrderUpdate;
     static constexpr int DAY_START = 420;
     static constexpr int SHOP_OPEN = 480;
     static constexpr int SHOP_CLOSE = 960;
@@ -26,6 +27,7 @@ private:
     static constexpr int PLANT_TIME = 5;
     static constexpr int HARVEST_TIME = 5;
     static constexpr int WAIT_TIME = 10;
+    static constexpr int SERVE_TIME = 5;
     int mGold;
     int mDay;
     int mShopLevel;
@@ -45,6 +47,12 @@ private:
     bool CanAdvanceTime(int minutes) const;
     void AdvanceTime(int minutes, int excludedPlotId = 0);
     void Wait();
+
+    // ========================================
+    // COUNTER ACTIONS
+    // ========================================
+    bool HasFulfillableOrder() const;
+    void ServeCustomer();
     void SelectRecipe();
     void AddBrewingIngredient();
     void StartBrew();
