@@ -105,6 +105,11 @@ void ShopRenderer::ShowHowToPlay() const
     std::cout << "  Harvest mature crops to receive ingredients.\n";
     std::cout << "  Harvested plots become available again.\n\n";
 
+    std::cout << "  SEED SUPPLIER\n";
+    std::cout << "  Buy seeds with gold from any station.\n";
+    std::cout << "  Common seeds unlock at level 1, uncommon at 2, rare at 3.\n";
+    std::cout << "  Purchase up to 10 seeds at once in 5 game minutes.\n\n";
+
     std::cout << "  BREWING\n";
     std::cout << "  Select a recipe and add harvested ingredients.\n\n";
 
@@ -131,8 +136,8 @@ void ShopRenderer::ShowHowToPlay() const
     std::cout << "  DEVELOPMENT NOTE:\n";
     std::cout << "  Gardening, brewing, storage and customer sales\n";
     std::cout << "  are currently available.\n";
-    std::cout << "  Seed purchasing and day transitions\n";
-    std::cout << "  are under development.\n\n";
+    std::cout << "  Seed purchasing is now available.\n";
+    std::cout << "  Day transitions are under development.\n\n";
 
     std::cout << "  ========================================\n";
 }
@@ -548,6 +553,67 @@ void ShopRenderer::ShowLevelUp(int oldLevel, int newLevel) const
     std::cout << "  " << ReputationManager::GetLevelName(newLevel) << "\n";
     std::cout << "  Counter capacity: " << OrderManager::GetCapacity(newLevel) << "\n";
     std::cout << "  Customer arrival and potion demand settings upgraded.\n";
+    std::cout << "  ============================================================\n";
+}
+
+// ========================================
+// SEED SUPPLIER DISPLAY
+// ========================================
+void ShopRenderer::ShowSupplierInfo() const
+{
+    std::cout << "  -------------------- SEED SUPPLIER ------------------------\n";
+    std::cout << "  Common seeds:   Shop Level 1\n";
+    std::cout << "  Uncommon seeds: Shop Level 2\n";
+    std::cout << "  Rare seeds:     Shop Level 3\n";
+    std::cout << "  Up to " << SeedSupplier::MAX_PURCHASE_QUANTITY
+        << " seeds per purchase.\n";
+    std::cout << "  Each purchase takes " << SeedSupplier::PURCHASE_TIME
+        << " minutes.\n";
+    std::cout << "  ------------------------------------------------------------\n";
+}
+
+void ShopRenderer::ShowSupplierDetails(const Ingredient& ingredient,
+    const Inventory& inventory, int shopLevel, int gold) const
+{
+    int requiredLevel = SeedSupplier::GetRequiredLevel(ingredient.GetRarity());
+    std::cout << "  ------------------- SEED DETAILS --------------------------\n";
+    std::cout << "  " << ingredient.GetName() << " - "
+        << ingredient.GetRarityName() << "\n";
+    std::cout << "  Growth time: " << ingredient.GetGrowthTime() << " minutes\n";
+    std::cout << "  Harvest yield: " << ingredient.GetHarvestYield() << "\n";
+    std::cout << "  Price per seed: " << ingredient.GetSeedCost() << " G\n";
+    std::cout << "  Seeds owned: " << inventory.GetSeedQuantity(ingredient.GetId()) << "\n";
+    std::cout << "  Ingredients owned: "
+        << inventory.GetIngredientQuantity(ingredient.GetId()) << "\n";
+    std::cout << "  Required shop level: " << requiredLevel << "\n";
+    std::cout << "  Available gold: " << gold << " G\n";
+    std::cout << "  Maximum purchase: "
+        << SeedSupplier::GetMaxPurchasable(ingredient, inventory, shopLevel, gold)
+        << " seed(s)\n";
+    std::cout << "  ------------------------------------------------------------\n";
+}
+
+void ShopRenderer::ShowSeedPurchasePreview(const Ingredient& ingredient,
+    int quantity, int gold) const
+{
+    int total = ingredient.GetSeedCost() * quantity;
+    std::cout << "  PURCHASE PREVIEW\n";
+    std::cout << "  Quantity: " << quantity << "\n";
+    std::cout << "  Total cost: " << total << " G\n";
+    std::cout << "  Gold after purchase: " << gold - total << " G\n";
+    std::cout << "  Time: " << SeedSupplier::PURCHASE_TIME << " minutes\n";
+}
+
+void ShopRenderer::ShowSeedPurchaseResult(const Ingredient& ingredient,
+    const SeedPurchaseResult& result, const Inventory& inventory) const
+{
+    std::cout << "  ================= PURCHASE COMPLETE =======================\n";
+    std::cout << "  " << ingredient.GetName() << " seeds x" << result.quantity << "\n";
+    std::cout << "  Gold spent: -" << result.totalCost << " G\n";
+    std::cout << "  Gold remaining: " << result.goldRemaining << " G\n";
+    std::cout << "  Seeds in storage: "
+        << inventory.GetSeedQuantity(result.ingredientId) << "\n";
+    std::cout << "  Time spent: " << SeedSupplier::PURCHASE_TIME << " minutes\n";
     std::cout << "  ============================================================\n";
 }
 

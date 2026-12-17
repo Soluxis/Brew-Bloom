@@ -234,6 +234,8 @@ void ShopManager::ShopLoop()
         menu.AddOption(3, "Brewing", mCurrentStation != Station::Brewing);
         menu.AddOption(4, "Storage", !atStorage);
         menu.AddOption(5, "Wait (up to 10 minutes)", mCurrentTime < DAY_END);
+        menu.AddOption(16, "Seed Supplier (5 min per purchase)",
+            CanAdvanceTime(SeedSupplier::PURCHASE_TIME));
 
         if (atCounter)
         {
@@ -312,6 +314,7 @@ void ShopManager::ShopLoop()
             case 13: if (atBrewing) BottleBrew(); break;
             case 14: if (mCurrentStation == Station::Storage) InspectPotions(); break;
             case 15: if (atCounter) ServeCustomer(); break;
+            case 16: PurchaseSeeds(); break;
             case 0:
             {
                 Menu confirmation;
@@ -506,6 +509,126 @@ void ShopManager::ServeCustomer()
             mRenderer.ShowOrderNotifications(mOrders, mRecentOrderUpdate,
                 mCurrentTime, true, mRecentDepartureReputation);
             InputManager::WaitForEnter();
+}
+
+// ========================================
+// SEED SUPPLIER
+// ========================================
+void ShopManager::PurchaseSeeds()
+{
+    if (!CanAdvanceTime(SeedSupplier::PURCHASE_TIME))
+    {
+        return;
+    }
+
+    while (CanAdvanceTime(SeedSupplier::PURCHASE_TIME))
+    {
+        Menu seeds;
+        int shopLevel = mReputation.GetShopLevel();
+
+        for (const Ingredient& ingredient : mGameData.GetIngredients())
+        {
+            int requiredLevel = SeedSupplier::GetRequiredLevel(ingredient.GetRarity());
+            int maximum = SeedSupplier::GetMaxPurchasable(
+                ingredient, mInventory, shopLevel, mGold);
+            std::string label = ingredient.GetName() + " - " +
+                std::to_string(ingredient.GetSeedCost()) + " G";
+
+            if (requiredLevel < 1)
+            {
+                label += " [Unavailable]";
+            }
+            else if (shopLevel < requiredLevel)
+            {
+                label += " [Level " + std::to_string(requiredLevel) + "]";
+            }
+            else if (maximum == 0)
+            {
+                label += " [Cannot buy]";
+            }
+
+            seeds.AddOption(ingredient.GetId(), label, maximum > 0);
+        }
+
+        seeds.AddOption(0, "Return to Station");
+
+        int ingredientId = RunMenu(seeds, [this]()
+            {
+                mRenderer.ShowShopHeader(mDay, mCurrentTime, mReputation, mGold);
+                mRenderer.ShowMessage("SEED SUPPLIER - SELECT SEED");
+                mRenderer.ShowOrderNotifications(mOrders, mRecentOrderUpdate,
+                    mCurrentTime, true, mRecentDepartureReputation);
+            }, 0, [this](int id)
+                {
+                    const Ingredient* ingredient = mGameData.GetIngredient(id);
+                    if (ingredient != nullptr)
+                    {
+                        mRenderer.ShowSupplierDetails(*ingredient, mInventory,
+                            mReputation.GetShopLevel(), mGold);
+                    }
+                    else
+                    {
+                        mRenderer.ShowSupplierInfo();
+                    }
+                }, true);
+
+            if (ingredientId == 0) { return; }
+
+            const Ingredient* ingredient = mGameData.GetIngredient(ingredientId);
+            if (ingredient == nullptr) { continue; }
+
+            int maximum = SeedSupplier::GetMaxPurchasable(
+                *ingredient, mInventory, mReputation.GetShopLevel(), mGold);
+            if (maximum <= 0) { continue; }
+
+            // Show all affordable batch sizes, with the total before confirmation.
+            Menu quantities;
+            for (int quantity = 1; quantity <= maximum; ++quantity)
+            {
+                quantities.AddOption(quantity,
+                    std::to_string(quantity) + " seed(s) - " +
+                    std::to_string(ingredient->GetSeedCost() * quantity) + " G");
+            }
+            quantities.AddOption(0, "Back to Seed Supplier");
+
+            int quantity = RunMenu(quantities, [this]()
+                {
+                    mRenderer.ShowShopHeader(mDay, mCurrentTime, mReputation, mGold);
+                    mRenderer.ShowMessage("SELECT QUANTITY (Enter to purchase)");
+                }, 0, [this, ingredient](int selected)
+                    {
+                        mRenderer.ShowSupplierDetails(*ingredient, mInventory,
+                            mReputation.GetShopLevel(), mGold);
+
+                        if (selected > 0)
+                        {
+                            mRenderer.ShowSeedPurchasePreview(*ingredient, selected, mGold);
+                        }
+                    }, true);
+
+                if (quantity == 0) { continue; }
+
+                // Recheck time and the entire transaction before modifying inventory.
+                if (!CanAdvanceTime(SeedSupplier::PURCHASE_TIME)) { return; }
+
+                SeedPurchaseResult result;
+                if (!SeedSupplier::PurchaseSeeds(ingredientId, quantity, mGameData,
+                    mInventory, mReputation.GetShopLevel(), mGold, result))
+                {
+                    mRenderer.ShowMessage("Purchase failed. No gold was spent.");
+                    InputManager::WaitForEnter();
+                    continue;
+                }
+
+                AdvanceTime(SeedSupplier::PURCHASE_TIME);
+
+                mRenderer.ClearScreen();
+                mRenderer.ShowShopHeader(mDay, mCurrentTime, mReputation, mGold);
+                mRenderer.ShowSeedPurchaseResult(*ingredient, result, mInventory);
+                mRenderer.ShowOrderNotifications(mOrders, mRecentOrderUpdate,
+                    mCurrentTime, true, mRecentDepartureReputation);
+                InputManager::WaitForEnter();
+    }
 }
 
 // ========================================

@@ -7,6 +7,7 @@
 #include "BrewingStation.h"
 #include "OrderManager.h"
 #include "ReputationManager.h"
+#include "SeedSupplier.h"
 #include <functional>
 
 enum class Station { Counter, Garden, Brewing, Storage };
@@ -55,6 +56,7 @@ private:
     // ========================================
     bool HasFulfillableOrder() const;
     void ServeCustomer();
+    void PurchaseSeeds();
     void SelectRecipe();
     void AddBrewingIngredient();
     void StartBrew();

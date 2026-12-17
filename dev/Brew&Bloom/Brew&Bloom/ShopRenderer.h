@@ -7,6 +7,7 @@
 #include "BrewingStation.h"
 #include "OrderManager.h"
 #include "ReputationManager.h"
+#include "SeedSupplier.h"
 #include <string>
 class ShopRenderer
 {
@@ -22,13 +23,9 @@ public:
     void ShowHowToPlay() const;
     void ShowShopHeader(int day, int currentTime, const ReputationManager& reputation, int gold) const;
     void ShowStationNavigation() const;
-    void ShowOrderNotifications(
-        const OrderManager& orders,
-        const OrderUpdateResult& recentUpdate,
-        int currentTime,
-        bool showWaitingCount,
-        int departureReputation
-    ) const;
+    void ShowOrderNotifications(const OrderManager& orders,
+        const OrderUpdateResult& recentUpdate, int currentTime,
+        bool showWaitingCount, int departureReputation) const;
     void ShowExitConfirmation() const;
     void ShowCounter(int currentTime, int openingTime, int closingTime,
         int endTime, int shopLevel, const OrderManager& orders,
@@ -40,6 +37,13 @@ public:
         int actualReputation, const OrderManager& orders,
         const GameData& gameData, int serviceTime) const;
     void ShowLevelUp(int oldLevel, int newLevel) const;
+    void ShowSupplierInfo() const;
+    void ShowSupplierDetails(const Ingredient& ingredient,
+        const Inventory& inventory, int shopLevel, int gold) const;
+    void ShowSeedPurchasePreview(const Ingredient& ingredient,
+        int quantity, int gold) const;
+    void ShowSeedPurchaseResult(const Ingredient& ingredient,
+        const SeedPurchaseResult& result, const Inventory& inventory) const;
     void ShowGarden(const Garden& garden, const GameData& gameData, const GridMenu* selection = nullptr) const;
     void ShowBrewing(const BrewingStation& brewing, const GameData& gameData) const;
     void ShowBrewResult(const Potion& potion, const BrewingResult& result, int instanceId) const;

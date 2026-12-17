@@ -215,6 +215,7 @@
     <ClCompile Include="Potion.cpp" />
     <ClCompile Include="QuickTimeEvent.cpp" />
     <ClCompile Include="ReputationManager.cpp" />
+    <ClCompile Include="SeedSupplier.cpp" />
     <ClCompile Include="ShopManager.cpp" />
     <ClCompile Include="ShopRenderer.cpp" />
   </ItemGroup>
@@ -234,6 +235,7 @@
     <ClInclude Include="PotionInstance.h" />
     <ClInclude Include="QuickTimeEvent.h" />
     <ClInclude Include="ReputationManager.h" />
+    <ClInclude Include="SeedSupplier.h" />
     <ClInclude Include="ShopManager.h" />
     <ClInclude Include="ShopRenderer.h" />
   </ItemGroup>
