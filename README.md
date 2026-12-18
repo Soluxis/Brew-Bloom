@@ -87,4 +87,18 @@ I'm particularly proud of how these systems transformed brewing from a passive, 
 
 ### Week 4
 
-My final stand up...
+### **⚙️ Overview**
+
+This week, I completed the remaining core gameplay systems for Brew & Bloom, including customer orders, reputation and shop progression, seed purchasing, daily progression, end-of-day reports, demand forecasting, shop upgrades, and save/load functionality.
+
+### **🎨 Improvements**
+
+I improved the console's readability by introducing purposeful color coding and action icons. I also refined the brewing experience by automating the transition from ingredient preparation to brewing, improving QTE feedback, and making demand forecasts more accessible.
+
+### **🌵 Challenges**
+
+The biggest challenge was integrating the remaining systems without disrupting existing functionality. Saving and loading was particularly challenging because it required preserving the state of multiple interconnected systems. I addressed this through modular class design, centralized data management, and validation.
+
+### **🏆 Accomplishments**
+
+I improved my understanding of file I/O, state management, and interconnected gameplay systems. I'm particularly proud of how reputation, demand forecasting, and purchasable automation upgrades work together to create a meaningful progression loop that rewards strategic planning.
