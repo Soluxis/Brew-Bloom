@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -202,6 +202,8 @@
   <ItemGroup>
     <ClCompile Include="BrewingStation.cpp" />
     <ClCompile Include="Customer.cpp" />
+    <ClCompile Include="DailyReport.cpp" />
+    <ClCompile Include="DemandForecast.cpp" />
     <ClCompile Include="GameData.cpp" />
     <ClCompile Include="Garden.cpp" />
     <ClCompile Include="GardenPlot.cpp" />
@@ -222,6 +224,8 @@
   <ItemGroup>
     <ClInclude Include="BrewingStation.h" />
     <ClInclude Include="Customer.h" />
+    <ClInclude Include="DailyReport.h" />
+    <ClInclude Include="DemandForecast.h" />
     <ClInclude Include="GameData.h" />
     <ClInclude Include="Garden.h" />
     <ClInclude Include="GardenPlot.h" />

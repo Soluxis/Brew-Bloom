@@ -108,7 +108,8 @@ void ShopManager::Run()
 // ========================================
 int ShopManager::RunMenu(Menu& menu,
     const std::function<void()>& renderScreen, int cancelId,
-    const std::function<void(int)>& renderDetails, bool sideBySide)
+    const std::function<void(int)>& renderDetails, bool sideBySide,
+    bool showStationNavigation)
 {
     if (!menu.HasSelection())
     {
@@ -129,7 +130,7 @@ int ShopManager::RunMenu(Menu& menu,
                     });
                 const std::string right = CaptureOutput([&]()
                     {
-                        mRenderer.ShowStationNavigation();
+                        if (showStationNavigation) { mRenderer.ShowStationNavigation(); }
                         mRenderer.ShowMenu(menu);
                     });
                 ShowPanels(left, right);
@@ -206,11 +207,14 @@ void ShopManager::StartNewGame()
     mInventory.Reset();
     mBrewing.Reset();
     mOrders.Reset();
+    mOrders.PrepareForecasts(mDay, mGameData.GetPotions());
     mRecentOrderUpdate = OrderUpdateResult{};
     mGarden.Initialize(4);
     mInventory.AddSeeds(1, 3);
     mInventory.AddSeeds(2, 2);
     mInventory.AddSeeds(3, 2);
+    mDailyReport.BeginDay(mDay, mGold, mReputation.GetReputation(),
+        mReputation.GetShopLevel());
     ShopLoop();
 }
 
@@ -223,6 +227,13 @@ void ShopManager::ShopLoop()
 
     while (playing)
     {
+        // Show the report after the last action's receipt has been seen.
+        if (mCurrentTime >= DAY_END)
+        {
+            playing = HandleEndOfDay();
+            continue;
+        }
+
         bool atCounter = mCurrentStation == Station::Counter;
         bool atGarden = mCurrentStation == Station::Garden;
         bool atBrewing = mCurrentStation == Station::Brewing;
@@ -234,6 +245,7 @@ void ShopManager::ShopLoop()
         menu.AddOption(3, "Brewing", mCurrentStation != Station::Brewing);
         menu.AddOption(4, "Storage", !atStorage);
         menu.AddOption(5, "Wait (up to 10 minutes)", mCurrentTime < DAY_END);
+        menu.AddOption(17, "Demand Forecast");
         menu.AddOption(16, "Seed Supplier (5 min per purchase)",
             CanAdvanceTime(SeedSupplier::PURCHASE_TIME));
 
@@ -315,21 +327,116 @@ void ShopManager::ShopLoop()
             case 14: if (mCurrentStation == Station::Storage) InspectPotions(); break;
             case 15: if (atCounter) ServeCustomer(); break;
             case 16: PurchaseSeeds(); break;
+            case 17: ViewDemandForecast(); break;
             case 0:
-            {
-                Menu confirmation;
-                confirmation.AddOption(0, "No, continue playing");
-                confirmation.AddOption(1, "Yes, return to main menu");
-
-                int result = RunMenu(confirmation, [this]()
-                    {
-                        mRenderer.ShowExitConfirmation();
-                    }, 0);
-
-                if (result == 1) { playing = false; }
+                if (ConfirmReturnToMenu()) { playing = false; }
                 break;
             }
+    }
+}
+
+// ========================================
+// DAILY PROGRESSION
+// ========================================
+bool ShopManager::ConfirmReturnToMenu()
+{
+    Menu confirmation;
+    confirmation.AddOption(0, "No, continue playing");
+    confirmation.AddOption(1, "Yes, return to main menu");
+
+    return RunMenu(confirmation, [this]()
+        {
+            mRenderer.ShowExitConfirmation();
+        }, 0) == 1;
+}
+
+bool ShopManager::HandleEndOfDay()
+{
+    // The final AdvanceTime call already closed all remaining orders.
+    mDailyReport.CloseDay(mGold, mReputation.GetReputation(),
+        mReputation.GetShopLevel());
+
+    Menu menu;
+    menu.AddOption(1, "Start Day " + std::to_string(mDay + 1));
+    menu.AddOption(2, "View Tomorrow's Forecast");
+    menu.AddOption(0, "Return to Main Menu");
+
+    while (true)
+    {
+        int choice = RunMenu(menu, [this]()
+            {
+                mRenderer.ShowShopHeader(mDay, mCurrentTime, mReputation, mGold);
+            }, 0, [this](int)
+                {
+                    mRenderer.ShowDailyReport(mDailyReport.GetSummary());
+                }, true, false);
+
+            if (choice == 1)
+            {
+                StartNextDay();
+                return true;
             }
+
+            if (choice == 2)
+            {
+                ViewDemandForecast(true);
+                continue;
+            }
+
+            if (ConfirmReturnToMenu()) { return false; }
+    }
+}
+
+void ShopManager::StartNextDay()
+{
+    // From 5 PM today to 7 AM tomorrow (14 hours).
+    const int overnightMinutes = (24 * 60 - DAY_END) + DAY_START;
+
+    // Plants keep growing; brewing pauses while the shop is closed.
+    // Do not call AdvanceTime: customers should not arrive overnight.
+    mGarden.UpdateGrowth(overnightMinutes, mGameData, 0);
+
+    ++mDay;
+    mCurrentTime = DAY_START;
+    mCurrentStation = Station::Counter;
+
+    // Keep gold, reputation, inventory, plots and brew state.
+    // Only the daily orders, notifications and report are reset.
+    mOrders.BeginDay();
+    mOrders.PrepareForecasts(mDay, mGameData.GetPotions());
+    mRecentOrderUpdate = OrderUpdateResult{};
+    mRecentDepartureReputation = 0;
+
+    mDailyReport.BeginDay(mDay, mGold, mReputation.GetReputation(),
+        mReputation.GetShopLevel());
+}
+
+// ========================================
+// DEMAND FORECAST
+// ========================================
+void ShopManager::ViewDemandForecast(bool tomorrow)
+{
+    while (true)
+    {
+        Menu menu;
+        menu.AddOption(1, tomorrow ? "View Today's Forecast" :
+            "View Tomorrow's Forecast");
+        menu.AddOption(0, "Back");
+
+        int choice = RunMenu(menu, [this]()
+            {
+                mRenderer.ShowShopHeader(mDay, mCurrentTime, mReputation, mGold);
+            }, 0, [this, tomorrow](int)
+                {
+                    const DemandForecast& forecast = tomorrow ?
+                        mOrders.GetTomorrowForecast() : mOrders.GetTodayForecast();
+
+                    mRenderer.ShowDemandForecast(forecast, mGameData, mInventory,
+                        mReputation.GetShopLevel(), tomorrow);
+                }, true, false);
+
+            if (choice != 1) { return; }
+            tomorrow = !tomorrow;
     }
 }
 
@@ -492,6 +599,7 @@ void ShopManager::ServeCustomer()
             int oldLevel = mReputation.GetShopLevel();
             mGold += static_cast<int>(rewards.totalGold);
             int actualReputation = mReputation.ApplyReputation(rewards.reputationChange);
+            mDailyReport.RecordSale(sale, rewards);
 
             // The unlocked level is available to the next arrival.
             AdvanceTime(SERVE_TIME);
@@ -620,6 +728,7 @@ void ShopManager::PurchaseSeeds()
                     continue;
                 }
 
+                mDailyReport.RecordPurchase(result);
                 AdvanceTime(SeedSupplier::PURCHASE_TIME);
 
                 mRenderer.ClearScreen();
@@ -675,6 +784,8 @@ void ShopManager::AdvanceTime(int minutes, int excludedPlotId)
         mCurrentTime, SHOP_OPEN, SHOP_CLOSE, DAY_END,
         mReputation.GetShopLevel(), mGameData.GetPotions());
 
+    mDailyReport.RecordOrderUpdate(mRecentOrderUpdate);
+
     // Apply once, when time advances; rendering only displays the result.
     mRecentDepartureReputation = mReputation.ApplyDeparturePenalties(
         mRecentOrderUpdate.expiredCustomerIds.size() +
@@ -701,7 +812,7 @@ void ShopManager::Wait()
     if (mCurrentTime >= DAY_END)
     {
         mRenderer.ShowMessage("The workday has ended.");
-        mRenderer.ShowMessage("Day transitions are coming soon!");
+        mRenderer.ShowMessage("Press Enter to view your daily report.");
     }
     InputManager::WaitForEnter();
 }
@@ -912,7 +1023,18 @@ void ShopManager::SelectRecipe()
 {
     Menu menu;
     for (const Potion& potion : mGameData.GetPotions())
-        menu.AddOption(potion.GetId(), potion.GetName());
+    {
+        std::string name = potion.GetName();
+        if (OrderManager::GetRarityWeight(potion.GetRarity(),
+            mReputation.GetShopLevel()) > 0)
+        {
+            if (mOrders.GetTodayForecast().IsFeatured(potion.GetId()))
+                name += " [Today]";
+            if (mOrders.GetTomorrowForecast().IsFeatured(potion.GetId()))
+                name += " [Tomorrow]";
+        }
+        menu.AddOption(potion.GetId(), name);
+    }
     int id = RunMenu(menu, [this]()
         {
             mRenderer.ShowShopHeader(mDay, mCurrentTime, mReputation, mGold);

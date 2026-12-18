@@ -5,6 +5,8 @@
 #include <sstream>
 #include <cstdlib>
 #include <vector>
+#include <algorithm>
+#include <limits>
 
 // ========================================
 // CLEAR SCREEN
@@ -133,11 +135,14 @@ void ShopRenderer::ShowHowToPlay() const
     std::cout << "  Enter selects, Escape goes back or exits.\n";
     std::cout << "  Use arrow keys or WASD to select garden plots.\n\n";
 
-    std::cout << "  DEVELOPMENT NOTE:\n";
-    std::cout << "  Gardening, brewing, storage and customer sales\n";
-    std::cout << "  are currently available.\n";
-    std::cout << "  Seed purchasing is now available.\n";
-    std::cout << "  Day transitions are under development.\n\n";
+    std::cout << "  END OF DAY\n";
+    std::cout << "  At 5 PM, review your sales, expenses and reputation.\n";
+    std::cout << "  Start the next day at 7 AM with your current supplies.\n";
+    std::cout << "  Crops grow overnight; unfinished brews are paused.\n\n";
+    std::cout << "  DEMAND FORECAST\n";
+    std::cout << "  Check today's and tomorrow's featured potions from any station.\n";
+    std::cout << "  Featured recipes are more likely within their rarity tier.\n";
+    std::cout << "  Other recipes can still be requested. Plan stock accordingly.\n\n";
 
     std::cout << "  ========================================\n";
 }
@@ -1217,4 +1222,125 @@ void ShopRenderer::ShowBrewResult(const Potion& potion, const BrewingResult& res
     const char* grade = result.quality >= 95 ? "MASTERWORK" : result.quality >= 85 ? "EXCELLENT" : result.quality >= 70 ? "GOOD" : result.quality >= 50 ? "AVERAGE" : result.quality >= 25 ? "POOR" : "RUINED";
     std::cout << "\n  FINAL QUALITY: " << result.quality << "% - " << grade << "\n";
     std::cout << "  Bottle #" << instanceId << " added to Storage.\n";
+}
+
+// ========================================
+// END-OF-DAY REPORT
+// ========================================
+void ShopRenderer::ShowDailyReport(const DaySummary& summary) const
+{
+    std::cout << "  ============================================================\n";
+    std::cout << "                 DAY " << summary.day << " - DAILY REPORT\n";
+    std::cout << "  ============================================================\n";
+
+    std::cout << "  FINANCES\n";
+    std::cout << "  Opening balance:   " << summary.openingGold << " G\n";
+    std::cout << "  Potion sales:     +" << summary.salesGold << " G\n";
+    std::cout << "  Tips:             +" << summary.tipsGold << " G\n";
+    std::cout << "  Seed expenses:    -" << summary.seedExpenses << " G ("
+        << summary.seedsPurchased << " seeds)\n";
+    std::cout << "  Net cash change:   " << std::showpos << summary.GetNetGold()
+        << std::noshowpos << " G\n";
+    std::cout << "  Closing balance:   " << summary.closingGold << " G\n";
+
+    std::cout << "  ------------------------------------------------------------\n";
+    std::cout << "  CUSTOMER SERVICE\n";
+    std::cout << "  Arrived: " << summary.customersArrived
+        << "  |  Served: " << summary.customersServed << "\n";
+    std::cout << "  Lost patience: " << summary.customersExpired
+        << "  |  Left at closing: " << summary.customersLeftAtClosing << "\n";
+
+    std::cout << "  Orders fulfilled: ";
+    if (summary.customersArrived > 0)
+        std::cout << summary.GetServiceRate() << "%\n";
+    else
+        std::cout << "N/A\n";
+
+    std::cout << "  Average potion quality: ";
+    if (summary.customersServed > 0)
+        std::cout << summary.GetAverageQuality() << "%\n";
+    else
+        std::cout << "N/A\n";
+
+    std::cout << "  ------------------------------------------------------------\n";
+    std::cout << "  SHOP PROGRESSION\n";
+    std::cout << "  Reputation: " << summary.openingReputation << " -> "
+        << summary.closingReputation << " ("
+        << std::showpos << summary.GetReputationChange() << std::noshowpos << ")\n";
+    std::cout << "  Shop level: " << summary.openingLevel << " -> "
+        << summary.closingLevel << "\n";
+    if (summary.closingLevel > summary.openingLevel)
+    {
+        std::cout << "  New shop level unlocked!\n";
+    }
+    std::cout << "  ============================================================\n";
+    std::cout << "  Next day: 7 AM | Crops grow; brewing pauses overnight.\n";
+}
+
+// ========================================
+// DEMAND FORECAST
+// ========================================
+void ShopRenderer::ShowDemandForecast(const DemandForecast& forecast,
+    const GameData& gameData, const Inventory& inventory,
+    int shopLevel, bool tomorrow) const
+{
+    std::cout << "  -------------------- DEMAND FORECAST -----------------------\n";
+    std::cout << "  " << (tomorrow ? "TOMORROW" : "TODAY")
+        << " - DAY " << forecast.GetDay() << "\n";
+    std::cout << "  Featured recipes are more likely, not guaranteed.\n";
+    std::cout << "  Odds below are shares WITHIN each rarity.\n";
+    std::cout << "  ------------------------------------------------------------\n";
+
+    bool found = false;
+    for (int id : forecast.GetFeaturedPotionIds())
+    {
+        const Potion* potion = gameData.GetPotion(id);
+        if (potion == nullptr ||
+            OrderManager::GetRarityWeight(potion->GetRarity(), shopLevel) == 0)
+        {
+            continue;
+        }
+
+        found = true;
+        std::cout << "  " << potion->GetRarityName() << ": " << potion->GetName()
+            << " (" << forecast.GetRarityShare(*potion, gameData.GetPotions())
+            << "% of tier)\n";
+
+        // Calculate how many complete recipes the current raw stock supports.
+        // Shared ingredients are counted separately for each recipe.
+        int craftable = 0;
+        if (!potion->GetRecipe().empty())
+        {
+            craftable = (std::numeric_limits<int>::max)();
+            for (const RecipeIngredient& item : potion->GetRecipe())
+            {
+                if (item.quantity <= 0) { craftable = 0; break; }
+                craftable = (std::min)(craftable,
+                    inventory.GetIngredientQuantity(item.ingredientId) / item.quantity);
+            }
+        }
+
+        std::cout << "    Finished stock: " << inventory.GetPotionQuantity(id)
+            << " | Ingredients for: " << craftable << " more\n";
+
+        std::cout << "    Recipe: ";
+        bool first = true;
+        for (const RecipeIngredient& item : potion->GetRecipe())
+        {
+            if (!first) { std::cout << ", "; }
+            const Ingredient* ingredient = gameData.GetIngredient(item.ingredientId);
+            std::cout << item.quantity << "x "
+                << (ingredient ? ingredient->GetName() : "Unknown");
+            first = false;
+        }
+        std::cout << "\n";
+    }
+
+    if (!found)
+        std::cout << "  No featured recipes available at this shop level.\n";
+
+    std::cout << "  ------------------------------------------------------------\n";
+    std::cout << "  Ingredient estimates are per recipe, not combined.\n";
+    std::cout << "  New tiers appear as your shop level increases.\n";
+    std::cout << "  Viewing forecasts does not advance time.\n";
 }

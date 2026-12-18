@@ -8,6 +8,7 @@
 #include "OrderManager.h"
 #include "ReputationManager.h"
 #include "SeedSupplier.h"
+#include "DailyReport.h"
 #include <functional>
 
 enum class Station { Counter, Garden, Brewing, Storage };
@@ -23,6 +24,7 @@ private:
     OrderManager mOrders;
     OrderUpdateResult mRecentOrderUpdate;
     ReputationManager mReputation;
+    DailyReport mDailyReport;
     int mRecentDepartureReputation = 0;
     static constexpr int DAY_START = 420;
     static constexpr int SHOP_OPEN = 480;
@@ -40,11 +42,14 @@ private:
     void MainMenu();
     void StartNewGame();
     void ShopLoop();
+    bool HandleEndOfDay();
+    void StartNextDay();
+    bool ConfirmReturnToMenu();
     int RunMenu(Menu& menu,
         const std::function<void()>& renderScreen,
         int cancelId = -1,
         const std::function<void(int)>& renderDetails = {},
-        bool sideBySide = false);
+        bool sideBySide = false, bool showStationNavigation = true);
     void RenderCurrentStation();
     void ChangeStation(Station station);
     bool CanAdvanceTime(int minutes) const;
@@ -57,6 +62,7 @@ private:
     bool HasFulfillableOrder() const;
     void ServeCustomer();
     void PurchaseSeeds();
+    void ViewDemandForecast(bool tomorrow = false);
     void SelectRecipe();
     void AddBrewingIngredient();
     void StartBrew();

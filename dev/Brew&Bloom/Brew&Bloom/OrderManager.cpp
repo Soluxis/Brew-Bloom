@@ -67,6 +67,42 @@ int OrderManager::GetCapacity(int shopLevel)
 }
 
 // ========================================
+// DAILY DEMAND FORECASTS
+// ========================================
+int OrderManager::GetRarityWeight(PotionRarity rarity, int shopLevel)
+{
+    int index = GetRarityIndex(rarity);
+    return index >= 0 ? GetLevelSettings(shopLevel).rarityWeights[index] : 0;
+}
+
+void OrderManager::PrepareForecasts(int day, const std::vector<Potion>& potions)
+{
+    if (day <= 0 || mTodayForecast.GetDay() == day) { return; }
+
+    if (mTomorrowForecast.GetDay() == day)
+    {
+        // Keep the exact forecast that the player saw yesterday.
+        mTodayForecast = mTomorrowForecast;
+    }
+    else
+    {
+        mTodayForecast.Generate(day, potions, mRandom);
+    }
+
+    mTomorrowForecast.Generate(day + 1, potions, mRandom);
+}
+
+const DemandForecast& OrderManager::GetTodayForecast() const
+{
+    return mTodayForecast;
+}
+
+const DemandForecast& OrderManager::GetTomorrowForecast() const
+{
+    return mTomorrowForecast;
+}
+
+// ========================================
 // GENERATE CUSTOMER NAME
 // ========================================
 std::string OrderManager::GenerateCustomerName()
@@ -159,8 +195,15 @@ const Potion* OrderManager::SelectRequestedPotion(
 
     const auto& matchingPotions = candidates[chooseRarity(mRandom)];
 
-    std::uniform_int_distribution<std::size_t> choosePotion(
-        0, matchingPotions.size() - 1);
+    // Forecasts change the recipe weights, not the rarity weights.
+    std::vector<int> recipeWeights;
+    for (const Potion* potion : matchingPotions)
+    {
+        recipeWeights.push_back(mTodayForecast.GetRequestWeight(potion->GetId()));
+    }
+
+    std::discrete_distribution<std::size_t> choosePotion(
+        recipeWeights.begin(), recipeWeights.end());
 
     return matchingPotions[choosePotion(mRandom)];
 }
@@ -446,9 +489,16 @@ bool OrderManager::MarkDeparted(int customerId)
 // ========================================
 // RESET
 // ========================================
-void OrderManager::Reset()
+void OrderManager::BeginDay()
 {
     mCustomers.clear();
-    mNextCustomerId = 1;
     mNextArrivalTime = -1;
+}
+
+void OrderManager::Reset()
+{
+    mNextCustomerId = 1;
+    mTodayForecast = DemandForecast{};
+    mTomorrowForecast = DemandForecast{};
+    BeginDay();
 }

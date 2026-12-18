@@ -2,6 +2,7 @@
 
 #include "Customer.h"
 #include "Potion.h"
+#include "DemandForecast.h"
 
 #include <random>
 #include <string>
@@ -38,6 +39,8 @@ private:
     int mNextCustomerId;
     int mNextArrivalTime;
     std::mt19937 mRandom;
+    DemandForecast mTodayForecast;
+    DemandForecast mTomorrowForecast;
 
     // ========================================
     // CUSTOMER GENERATION
@@ -60,6 +63,12 @@ public:
     // CUSTOMER ARRIVALS
     // ========================================
     static int GetCapacity(int shopLevel);
+    static int GetRarityWeight(PotionRarity rarity, int shopLevel);
+
+    void PrepareForecasts(int day, const std::vector<Potion>& potions);
+    const DemandForecast& GetTodayForecast() const;
+    const DemandForecast& GetTomorrowForecast() const;
+
     OrderUpdateResult UpdateOrders(int currentTime, int openingTime,
         int closingTime, int endTime, int shopLevel,
         const std::vector<Potion>& potions);
@@ -90,5 +99,6 @@ public:
     bool MarkServed(int customerId, int currentTime);
     bool MarkDeparted(int customerId);
 
+    void BeginDay();
     void Reset();
 };

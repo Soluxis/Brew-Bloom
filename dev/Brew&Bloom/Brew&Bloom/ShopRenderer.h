@@ -8,6 +8,7 @@
 #include "OrderManager.h"
 #include "ReputationManager.h"
 #include "SeedSupplier.h"
+#include "DailyReport.h"
 #include <string>
 class ShopRenderer
 {
@@ -27,6 +28,10 @@ public:
         const OrderUpdateResult& recentUpdate, int currentTime,
         bool showWaitingCount, int departureReputation) const;
     void ShowExitConfirmation() const;
+    void ShowDailyReport(const DaySummary& summary) const;
+    void ShowDemandForecast(const DemandForecast& forecast,
+        const GameData& gameData, const Inventory& inventory,
+        int shopLevel, bool tomorrow) const;
     void ShowCounter(int currentTime, int openingTime, int closingTime,
         int endTime, int shopLevel, const OrderManager& orders,
         const GameData& gameData, const Inventory& inventory) const;
