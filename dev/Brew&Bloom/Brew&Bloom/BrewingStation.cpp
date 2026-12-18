@@ -51,6 +51,33 @@ bool BrewingStation::StartBrewing()
     return true;
 }
 
+long long BrewingStation::GetAddedIngredientCount() const
+{
+    long long count = 0;
+    for (const RecipeIngredient& item : mContents)
+        count += item.quantity;
+    return count;
+}
+
+long long BrewingStation::GetRequiredIngredientCount(const Potion& potion)
+{
+    long long count = 0;
+    for (const RecipeIngredient& item : potion.GetRecipe())
+        count += item.quantity;
+    return count;
+}
+
+bool BrewingStation::StartWhenReady(const Potion& potion)
+{
+    long long required = GetRequiredIngredientCount(potion);
+    if (mState != BrewingState::Preparing || mPotionId != potion.GetId() ||
+        required <= 0 || GetAddedIngredientCount() < required)
+        return false;
+
+    // Count controls when brewing starts; recipe accuracy still affects quality.
+    return StartBrewing();
+}
+
 void BrewingStation::Reset()
 {
     mState = BrewingState::Idle;

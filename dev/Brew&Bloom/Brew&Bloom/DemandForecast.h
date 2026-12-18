@@ -8,6 +8,8 @@
 class DemandForecast
 {
 private:
+    friend class SaveManager;
+
     int mDay = 0;
     std::vector<int> mFeaturedPotionIds;
 

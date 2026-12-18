@@ -19,6 +19,8 @@ struct SaleRewards
 class ReputationManager
 {
 private:
+    friend class SaveManager;
+
     int mReputation;
     int mShopLevel;
 

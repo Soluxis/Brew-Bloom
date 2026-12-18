@@ -9,6 +9,7 @@
 #include "ReputationManager.h"
 #include "SeedSupplier.h"
 #include "DailyReport.h"
+#include "UpgradeManager.h"
 #include <string>
 class ShopRenderer
 {
@@ -29,6 +30,11 @@ public:
         bool showWaitingCount, int departureReputation) const;
     void ShowExitConfirmation() const;
     void ShowDailyReport(const DaySummary& summary) const;
+    void ShowUpgradeDetails(const UpgradeDefinition* upgrade,
+        const UpgradeManager& upgrades, int shopLevel, int gold,
+        bool canSpendTime) const;
+    void ShowUpgradeReceipt(const UpgradeDefinition& upgrade,
+        const UpgradePurchaseResult& result) const;
     void ShowDemandForecast(const DemandForecast& forecast,
         const GameData& gameData, const Inventory& inventory,
         int shopLevel, bool tomorrow) const;

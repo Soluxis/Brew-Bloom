@@ -1,4 +1,5 @@
 #include "ShopRenderer.h"
+#include "ConsoleStyle.h"
 
 #include <iostream>
 #include <iomanip>
@@ -26,7 +27,12 @@ void ShopRenderer::ShowMessage(
     const std::string& message
 ) const
 {
-    std::cout << "\n  " << message << "\n";
+    std::cout << "\n  ";
+    if (message.find("[!]") == 0)
+        std::cout << ConsoleStyle::Gold() << message << ConsoleStyle::Reset();
+    else
+        std::cout << message;
+    std::cout << "\n";
 }
 
 
@@ -38,7 +44,7 @@ void ShopRenderer::ShowMainMenu() const
 {
     std::cout << "\n";
     std::cout << "  ========================================\n";
-    std::cout << "              BREW & BLOOM\n";
+    std::cout << ConsoleStyle::Green() << "              BREW & BLOOM" << ConsoleStyle::Reset() << "\n";
     std::cout << "           Grow. Brew. Prosper.\n";
     std::cout << "  ========================================\n";
 }
@@ -58,20 +64,15 @@ void ShopRenderer::ShowMenu(const Menu& menu) const
     for (int i = 0; i < static_cast<int>(options.size()); i++)
     {
         const MenuOption& option = options[i];
-        if (i == selectedIndex)
-        {
-            std::cout << "  > ";
-        }
-        else
-        {
-            std::cout << "    ";
-        }
-        std::cout << option.label;
+        const char* color = !option.enabled ? ConsoleStyle::Dim() :
+            i == selectedIndex ? ConsoleStyle::Cyan() : "";
+        std::cout << color << (i == selectedIndex ? "  > " : "    ")
+            << option.label;
         if (!option.enabled)
         {
             std::cout << " [--]";
         }
-        std::cout << "\n";
+        std::cout << ConsoleStyle::Reset() << "\n";
     }
     std::cout << std::flush;
 }
@@ -112,8 +113,14 @@ void ShopRenderer::ShowHowToPlay() const
     std::cout << "  Common seeds unlock at level 1, uncommon at 2, rare at 3.\n";
     std::cout << "  Purchase up to 10 seeds at once in 5 game minutes.\n\n";
 
+    std::cout << "  SHOP UPGRADES\n";
+    std::cout << "  Buy permanent automation for ingredients and potion QTEs.\n";
+    std::cout << "  Owned upgrades toggle between automatic and manual for free.\n";
+    std::cout << "  Automation scores 90%; recipes and timing still matter.\n\n";
+
     std::cout << "  BREWING\n";
-    std::cout << "  Select a recipe and add harvested ingredients.\n\n";
+    std::cout << "  Select a recipe and add harvested ingredients.\n";
+    std::cout << "  Brewing starts automatically when the required count is added.\n\n";
 
     std::cout << "  STORAGE\n";
     std::cout << "  View your seeds, harvested ingredients,\n";
@@ -130,6 +137,10 @@ void ShopRenderer::ShowHowToPlay() const
     std::cout << "  Morning Preparation: 7 AM - 8 AM\n";
     std::cout << "  Business Hours:      8 AM - 4 PM\n";
     std::cout << "  Closing Preparation: 4 PM - 5 PM\n\n";
+
+    std::cout << "  SAVE AND LOAD\n";
+    std::cout << "  Save Game stores your current progress in one local save slot.\n";
+    std::cout << "  Continue Game resumes that saved shop from the main menu.\n\n";
 
     std::cout << "  Menus: Up/Down or W/S to navigate.\n";
     std::cout << "  Enter selects, Escape goes back or exits.\n";
@@ -265,24 +276,27 @@ void ShopRenderer::ShowShopHeader(
 {
     std::cout << "\n";
     std::cout << "  ============================================================\n";
-    std::cout << "                         BREW & BLOOM\n";
+    std::cout << ConsoleStyle::Green() << "                         BREW & BLOOM" << ConsoleStyle::Reset() << "\n";
     std::cout << "  ============================================================\n";
 
     std::cout << "  Day: " << day
         << "    Time: " << FormatTime(currentTime)
         << "    Level: " << reputation.GetShopLevel()
-        << "    Gold: " << gold << " G\n";
+        << "    " << ConsoleStyle::Gold() << "Gold: " << gold << " G"
+        << ConsoleStyle::Reset() << "\n";
 
     int nextThreshold = reputation.GetNextLevelThreshold();
 
-    std::cout << "  Reputation: " << reputation.GetReputation();
+    std::cout << "  Reputation: " << ConsoleStyle::Purple() << reputation.GetReputation()
+        << ConsoleStyle::Reset();
 
     if (nextThreshold >= 0)
     {
         int levelStart = ReputationManager::GetLevelThreshold(reputation.GetShopLevel());
         std::cout << "/" << nextThreshold << " "
+            << ConsoleStyle::Purple()
             << CreateProgressBar(reputation.GetReputation() - levelStart,
-                nextThreshold - levelStart, 10);
+                nextThreshold - levelStart, 10) << ConsoleStyle::Reset();
     }
     else
     {
@@ -342,7 +356,7 @@ void ShopRenderer::ShowOrderNotifications(
 
     if ((showWaitingCount && activeOrders > 0) || urgentOrders > 0)
     {
-        std::cout << "  [!] ";
+        std::cout << "  " << ConsoleStyle::Gold() << "[!] ";
         if (showWaitingCount && activeOrders > 0)
         {
             std::cout << activeOrders << " order(s) waiting";
@@ -351,10 +365,10 @@ void ShopRenderer::ShowOrderNotifications(
 
         if (urgentOrders > 0)
         {
-            std::cout << urgentOrders << " urgent (10 min or less)";
+            std::cout << ConsoleStyle::Red() << urgentOrders << " urgent (10 min or less)";
         }
 
-        std::cout << "\n";
+        std::cout << ConsoleStyle::Reset() << "\n";
     }
 }
 
@@ -373,11 +387,11 @@ void ShopRenderer::ShowCounter(
     const Inventory& inventory
 ) const
 {
-    std::cout << "  ---------------------- COUNTER -----------------------------\n\n";
+    std::cout << ConsoleStyle::Cyan() << "  ---------------------- COUNTER -----------------------------" << ConsoleStyle::Reset() << "\n\n";
 
     if (currentTime < openingTime)
     {
-        std::cout << "  Shop Status: Closed\n";
+        std::cout << "  Shop Status: " << ConsoleStyle::Dim() << "Closed" << ConsoleStyle::Reset() << "\n";
         std::cout << "  Morning Preparation\n\n";
 
         std::cout << "  Opens in: "
@@ -386,7 +400,7 @@ void ShopRenderer::ShowCounter(
     }
     else if (currentTime < closingTime)
     {
-        std::cout << "  Shop Status: Open\n";
+        std::cout << "  Shop Status: " << ConsoleStyle::Green() << "Open" << ConsoleStyle::Reset() << "\n";
         std::cout << "  Business Hours\n\n";
 
         std::cout << "  Closes in: "
@@ -395,7 +409,7 @@ void ShopRenderer::ShowCounter(
     }
     else if (currentTime < endTime)
     {
-        std::cout << "  Shop Status: Closed\n";
+        std::cout << "  Shop Status: " << ConsoleStyle::Dim() << "Closed" << ConsoleStyle::Reset() << "\n";
         std::cout << "  Closing Preparation - No new customers\n\n";
 
         std::cout << "  Day ends in: "
@@ -404,9 +418,28 @@ void ShopRenderer::ShowCounter(
     }
     else
     {
-        std::cout << "  Shop Status: Closed\n";
+        std::cout << "  Shop Status: " << ConsoleStyle::Dim() << "Closed" << ConsoleStyle::Reset() << "\n";
         std::cout << "  End of Day\n\n";
     }
+
+    const DemandForecast& forecast = orders.GetTodayForecast();
+    std::cout << "  " << ConsoleStyle::Cyan() << "[?] TODAY'S DEMAND - DAY "
+        << forecast.GetDay() << ConsoleStyle::Reset() << "\n";
+    bool featured = false;
+    for (int id : forecast.GetFeaturedPotionIds())
+    {
+        const Potion* potion = gameData.GetPotion(id);
+        if (!potion || OrderManager::GetRarityWeight(potion->GetRarity(), shopLevel) == 0)
+            continue;
+        featured = true;
+        std::cout << "    " << ConsoleStyle::Green() << potion->GetName()
+            << ConsoleStyle::Reset() << " | " << forecast.GetRarityShare(*potion, gameData.GetPotions())
+            << "% of " << potion->GetRarityName() << " | Stock: "
+            << inventory.GetPotionQuantity(id) << "\n";
+    }
+    if (!featured) { std::cout << "    No featured recipe at this level.\n"; }
+    std::cout << "    View Forecast for recipes and tomorrow's demand.\n";
+    std::cout << "  ------------------------------------------------------------\n";
 
     int activeOrders = orders.GetActiveOrderCount();
     int capacity = OrderManager::GetCapacity(shopLevel);
@@ -452,13 +485,16 @@ void ShopRenderer::ShowCounter(
             std::cout << "  " << std::setw(4) << customer.GetId()
                 << std::setw(9) << customer.GetName()
                 << std::setw(24) << potionName.substr(0, 23)
-                << std::setw(6) << inventory.GetPotionQuantity(customer.GetPotionId())
+                << (inventory.GetPotionQuantity(customer.GetPotionId()) > 0 ? ConsoleStyle::Green() : ConsoleStyle::Gold())
+                << std::setw(6) << inventory.GetPotionQuantity(customer.GetPotionId()) << ConsoleStyle::Reset()
+                << (remaining <= OrderManager::URGENT_PATIENCE_MINUTES ? ConsoleStyle::Red() :
+                    remaining <= customer.GetPatience() / 2 ? ConsoleStyle::Gold() : ConsoleStyle::Green())
                 << CreateProgressBar(remaining, customer.GetPatience(), 8)
-                << " " << std::setw(4) << (std::to_string(remaining) + "m");
+                << " " << std::setw(4) << (std::to_string(remaining) + "m") << ConsoleStyle::Reset();
 
             if (remaining <= OrderManager::URGENT_PATIENCE_MINUTES)
             {
-                std::cout << " !";
+                std::cout << ConsoleStyle::Red() << " !" << ConsoleStyle::Reset();
             }
 
             std::cout << "\n";
@@ -484,7 +520,7 @@ void ShopRenderer::ShowOrderDetails(const Customer& customer,
 
     int remaining = customer.GetRemainingPatience(currentTime);
 
-    std::cout << "  ---------------------- ORDER DETAILS -----------------------\n";
+    std::cout << ConsoleStyle::Cyan() << "  ---------------------- ORDER DETAILS -----------------------" << ConsoleStyle::Reset() << "\n";
     std::cout << "  Customer #" << customer.GetId() << ": "
         << customer.GetName() << "\n";
     std::cout << "  Request: " << potion->GetName() << "\n";
@@ -535,7 +571,7 @@ void ShopRenderer::ShowSaleResult(const OrderSaleResult& sale,
     std::cout << "  Customer: " << (customer ? customer->GetName() : "Unknown") << "\n";
     std::cout << "  Potion: " << (potion ? potion->GetName() : "Unknown")
         << " #" << sale.bottleId << "\n";
-    std::cout << "  Quality: " << sale.quality << "%\n";
+    std::cout << "  Quality: " << (sale.quality >= 85 ? ConsoleStyle::Green() : sale.quality >= 50 ? ConsoleStyle::Gold() : ConsoleStyle::Red()) << sale.quality << "%" << ConsoleStyle::Reset() << "\n";
     std::cout << "  Patience at delivery: " << sale.remainingPatience
         << " / " << sale.totalPatience << " min\n";
     ShowSaleRewards(rewards);
@@ -566,7 +602,7 @@ void ShopRenderer::ShowLevelUp(int oldLevel, int newLevel) const
 // ========================================
 void ShopRenderer::ShowSupplierInfo() const
 {
-    std::cout << "  -------------------- SEED SUPPLIER ------------------------\n";
+    std::cout << ConsoleStyle::Cyan() << "  -------------------- SEED SUPPLIER ------------------------" << ConsoleStyle::Reset() << "\n";
     std::cout << "  Common seeds:   Shop Level 1\n";
     std::cout << "  Uncommon seeds: Shop Level 2\n";
     std::cout << "  Rare seeds:     Shop Level 3\n";
@@ -581,7 +617,7 @@ void ShopRenderer::ShowSupplierDetails(const Ingredient& ingredient,
     const Inventory& inventory, int shopLevel, int gold) const
 {
     int requiredLevel = SeedSupplier::GetRequiredLevel(ingredient.GetRarity());
-    std::cout << "  ------------------- SEED DETAILS --------------------------\n";
+    std::cout << ConsoleStyle::Cyan() << "  ------------------- SEED DETAILS --------------------------" << ConsoleStyle::Reset() << "\n";
     std::cout << "  " << ingredient.GetName() << " - "
         << ingredient.GetRarityName() << "\n";
     std::cout << "  Growth time: " << ingredient.GetGrowthTime() << " minutes\n";
@@ -612,10 +648,10 @@ void ShopRenderer::ShowSeedPurchasePreview(const Ingredient& ingredient,
 void ShopRenderer::ShowSeedPurchaseResult(const Ingredient& ingredient,
     const SeedPurchaseResult& result, const Inventory& inventory) const
 {
-    std::cout << "  ================= PURCHASE COMPLETE =======================\n";
+    std::cout << ConsoleStyle::Cyan() << "  ================= PURCHASE COMPLETE =======================" << ConsoleStyle::Reset() << "\n";
     std::cout << "  " << ingredient.GetName() << " seeds x" << result.quantity << "\n";
-    std::cout << "  Gold spent: -" << result.totalCost << " G\n";
-    std::cout << "  Gold remaining: " << result.goldRemaining << " G\n";
+    std::cout << "  Gold spent: " << ConsoleStyle::Red() << "-" << result.totalCost << " G" << ConsoleStyle::Reset() << "\n";
+    std::cout << "  Gold remaining: " << ConsoleStyle::Gold() << result.goldRemaining << " G" << ConsoleStyle::Reset() << "\n";
     std::cout << "  Seeds in storage: "
         << inventory.GetSeedQuantity(result.ingredientId) << "\n";
     std::cout << "  Time spent: " << SeedSupplier::PURCHASE_TIME << " minutes\n";
@@ -632,7 +668,7 @@ void ShopRenderer::ShowGarden(
     const GridMenu* selection
 ) const
 {
-    std::cout << "  ----------------------- GARDEN -----------------------------\n\n";
+    std::cout << ConsoleStyle::Cyan() << "  ----------------------- GARDEN -----------------------------" << ConsoleStyle::Reset() << "\n\n";
 
     const int cellWidth = 24;
     const int columns = selection != nullptr ? selection->GetColumnCount() : 2;
@@ -662,6 +698,7 @@ void ShopRenderer::ShowGarden(
                 int index = row + column;
 
                 std::string content;
+                const char* cellColor = "";
 
                 if (index < plotCount)
                 {
@@ -677,6 +714,12 @@ void ShopRenderer::ShowGarden(
                         plot.IsMature(
                             ingredient->GetGrowthTime()
                         );
+
+                    if (selection != nullptr && index == selection->GetSelectedIndex())
+                        cellColor = ConsoleStyle::Cyan();
+                    else if (mature) cellColor = ConsoleStyle::Green();
+                    else if (plot.IsEmpty()) cellColor = ConsoleStyle::Dim();
+                    else if (line == 1 || line == 3) cellColor = ConsoleStyle::Gold();
 
                     switch (line)
                     {
@@ -752,10 +795,8 @@ void ShopRenderer::ShowGarden(
                     }
                 }
 
-                std::cout << CenterText(
-                    content,
-                    cellWidth
-                );
+                std::cout << cellColor << CenterText(content, cellWidth)
+                    << ConsoleStyle::Reset();
 
                 std::cout << "|";
             }
@@ -789,7 +830,7 @@ void ShopRenderer::ShowGarden(
 
 void ShopRenderer::ShowBrewing(const BrewingStation& brewing, const GameData& gameData) const
 {
-    std::cout << "  ---------------- BREWING ----------------\n";
+    std::cout << ConsoleStyle::Cyan() << "  ---------------- BREWING ----------------" << ConsoleStyle::Reset() << "\n";
     BrewingState state = brewing.GetState();
     if (state == BrewingState::Brewing)
         std::cout << R"(                  (  )   ~
@@ -808,15 +849,29 @@ void ShopRenderer::ShowBrewing(const BrewingStation& brewing, const GameData& ga
               '---------------'
                /_/         \_\
 )";
-    std::cout << "  Status: " << (state == BrewingState::Idle ? "Idle" : state == BrewingState::Preparing ? "Preparing" : "Brewing") << '\n';
+    std::cout << "  Status: " << (state == BrewingState::Idle ? ConsoleStyle::Dim() :
+        state == BrewingState::Preparing ? ConsoleStyle::Gold() : ConsoleStyle::Purple())
+        << (state == BrewingState::Idle ? "Idle" : state == BrewingState::Preparing ? "Preparing" : "Brewing")
+        << ConsoleStyle::Reset() << '\n';
     const Potion* potion = gameData.GetPotion(brewing.GetPotionId());
     if (!potion) { std::cout << "  Select a recipe to begin.\n"; return; }
     std::cout << "  Target: " << potion->GetName() << '\n';
+    std::cout << "  Ingredients: " << brewing.GetAddedIngredientCount() << " / "
+        << BrewingStation::GetRequiredIngredientCount(*potion) << "\n";
+    if (state == BrewingState::Preparing)
+        std::cout << "  " << ConsoleStyle::Gold() << "Brewing starts when all slots are filled."
+        << ConsoleStyle::Reset() << "\n";
     std::cout << "  Recipe (added / required):\n";
     for (const RecipeIngredient& item : potion->GetRecipe())
     {
         const Ingredient* ingredient = gameData.GetIngredient(item.ingredientId);
-        if (ingredient) std::cout << "    " << ingredient->GetName() << ": " << brewing.GetIngredientQuantity(item.ingredientId) << " / " << item.quantity << '\n';
+        if (ingredient)
+        {
+            int added = brewing.GetIngredientQuantity(item.ingredientId);
+            std::cout << "    " << ingredient->GetName() << ": "
+                << (added == item.quantity ? ConsoleStyle::Green() : added > item.quantity ? ConsoleStyle::Red() : ConsoleStyle::Gold())
+                << added << " / " << item.quantity << ConsoleStyle::Reset() << '\n';
+        }
     }
     for (const RecipeIngredient& item : brewing.GetContents())
     {
@@ -826,7 +881,9 @@ void ShopRenderer::ShowBrewing(const BrewingStation& brewing, const GameData& ga
         const Ingredient* ingredient = gameData.GetIngredient(item.ingredientId);
         if (!required && ingredient) std::cout << "    " << ingredient->GetName() << ": " << item.quantity << " (extra)\n";
     }
-    std::cout << "  Recipe match: " << (brewing.MatchesRecipe(*potion) ? "Exact" : "Incomplete or incorrect") << '\n';
+    bool exact = brewing.MatchesRecipe(*potion);
+    std::cout << "  Recipe match: " << (exact ? ConsoleStyle::Green() : ConsoleStyle::Gold())
+        << (exact ? "Exact" : "Incomplete or incorrect") << ConsoleStyle::Reset() << '\n';
     std::cout << "  Ideal duration: " << potion->GetBrewingTime() << " min\n";
     if (!brewing.GetContents().empty())
         std::cout << "  Preparation quality: " << brewing.GetPreparationScore() << "%\n";
@@ -834,15 +891,21 @@ void ShopRenderer::ShowBrewing(const BrewingStation& brewing, const GameData& ga
     {
         int elapsed = brewing.GetElapsedMinutes();
         int ideal = potion->GetBrewingTime();
-        std::cout << "  Progress: " << CreateProgressBar(elapsed, ideal, 20) << " " << elapsed << " / " << ideal << " min\n";
+        std::cout << "  Progress: " << (elapsed > ideal ? ConsoleStyle::Red() :
+            elapsed == ideal ? ConsoleStyle::Green() : ConsoleStyle::Purple())
+            << CreateProgressBar(elapsed, ideal, 20) << " " << elapsed << " / " << ideal
+            << " min" << ConsoleStyle::Reset() << "\n";
         if (brewing.GetHalfwayScore() >= 0)
             std::cout << "  Halfway stir: " << brewing.GetHalfwayScore() << "%\n";
         else if (brewing.CanStir(*potion))
-            std::cout << "  [!] Stir now! Optimal through minute " << BrewingStation::GetHalfwayMinute(*potion) + 5 << "\n";
+            std::cout << "  " << ConsoleStyle::Gold() << "[!] Stir now! Optimal through minute "
+            << BrewingStation::GetHalfwayMinute(*potion) + 5 << ConsoleStyle::Reset() << "\n";
         else
             std::cout << "  Stir at minute " << BrewingStation::GetHalfwayMinute(*potion) << "\n";
         if (elapsed >= ideal)
-            std::cout << "  " << (elapsed == ideal ? "Ideal duration reached" : "Overbrewed by " + std::to_string(elapsed - ideal) + " min") << " - ready to bottle.\n";
+            std::cout << "  " << (elapsed == ideal ? ConsoleStyle::Green() : ConsoleStyle::Red())
+            << (elapsed == ideal ? "Ideal duration reached" : "Overbrewed by " + std::to_string(elapsed - ideal) + " min")
+            << " - ready to bottle." << ConsoleStyle::Reset() << "\n";
     }
 }
 
@@ -870,7 +933,7 @@ void ShopRenderer::ShowStorage(
     const Inventory& inventory
 ) const
 {
-    std::cout << "  ---------------------- STORAGE -----------------------------\n";
+    std::cout << ConsoleStyle::Cyan() << "  ---------------------- STORAGE -----------------------------" << ConsoleStyle::Reset() << "\n";
     std::cout << "  SEEDS AND INGREDIENTS\n";
     std::cout << "  " << std::left
         << std::setw(20) << "Ingredient"
@@ -890,7 +953,9 @@ void ShopRenderer::ShowStorage(
         hasIngredients = true;
         std::cout << "  " << std::left
             << std::setw(20) << ingredient->GetName()
-            << std::setw(12) << ingredient->GetRarityName()
+            << (ingredient->GetRarity() == Rarity::Common ? "" :
+                ingredient->GetRarity() == Rarity::Uncommon ? ConsoleStyle::Green() : ConsoleStyle::Purple())
+            << std::setw(12) << ingredient->GetRarityName() << ConsoleStyle::Reset()
             << std::right
             << std::setw(8) << (item.seedQuantity > 0 ? std::to_string(item.seedQuantity) : "-")
             << std::setw(12) << (item.ingredientQuantity > 0 ? std::to_string(item.ingredientQuantity) : "-")
@@ -918,8 +983,10 @@ void ShopRenderer::ShowStorage(
             std::cout << "  " << std::left
                 << std::setw(8) << ("#" + std::to_string(bottle.instanceId))
                 << std::setw(28) << potion->GetName()
-                << std::right << std::setw(10)
-                << (std::to_string(bottle.quality) + "%") << "\n";
+                << std::right << (bottle.quality >= 85 ? ConsoleStyle::Green() :
+                    bottle.quality >= 50 ? ConsoleStyle::Gold() : ConsoleStyle::Red())
+                << std::setw(10) << (std::to_string(bottle.quality) + "%")
+                << ConsoleStyle::Reset() << "\n";
         }
     }
     std::cout << "  ------------------------------------------------------------\n";
@@ -932,7 +999,7 @@ void ShopRenderer::ShowStorage(
 
 void ShopRenderer::ShowStationNavigation() const
 {
-    std::cout << "\n  ACTIONS\n";
+    std::cout << "\n  " << ConsoleStyle::Cyan() << "ACTIONS" << ConsoleStyle::Reset() << "\n";
 }
 
 
@@ -944,7 +1011,7 @@ void ShopRenderer::ShowIngredientSelection(
     const GameData& gameData
 ) const
 {
-    std::cout << "  ---------------- INSPECT INGREDIENT ------------------------\n\n";
+    std::cout << ConsoleStyle::Cyan() << "  ---------------- INSPECT INGREDIENT ------------------------" << ConsoleStyle::Reset() << "\n\n";
 
     for (const Ingredient& ingredient : gameData.GetIngredients())
     {
@@ -972,7 +1039,7 @@ void ShopRenderer::ShowIngredientDetails(
     const Inventory& inventory
 ) const
 {
-    std::cout << "  ---------------- INGREDIENT DETAILS ------------------------\n\n";
+    std::cout << ConsoleStyle::Cyan() << "  ---------------- INGREDIENT DETAILS ------------------------" << ConsoleStyle::Reset() << "\n\n";
 
     std::cout << "  " << ingredient.GetName() << "\n\n";
 
@@ -994,7 +1061,7 @@ void ShopRenderer::ShowIngredientDetails(
         << ingredient.GetSeedCost()
         << " G\n\n";
 
-    std::cout << "  ------------------- YOUR INVENTORY -------------------------\n\n";
+    std::cout << ConsoleStyle::Cyan() << "  ------------------- YOUR INVENTORY -------------------------" << ConsoleStyle::Reset() << "\n\n";
 
     std::cout << "  Seeds Owned: "
         << inventory.GetSeedQuantity(ingredient.GetId())
@@ -1017,7 +1084,7 @@ void ShopRenderer::ShowPlotSelection(
     const GameData& gameData
 ) const
 {
-    std::cout << "  --------------------- SELECT PLOT --------------------------\n\n";
+    std::cout << ConsoleStyle::Cyan() << "  --------------------- SELECT PLOT --------------------------" << ConsoleStyle::Reset() << "\n\n";
 
     for (const GardenPlot& plot : garden.GetPlots())
     {
@@ -1078,7 +1145,7 @@ void ShopRenderer::ShowSeedSelection(
     int plotId
 ) const
 {
-    std::cout << "  --------------------- SELECT SEED --------------------------\n\n";
+    std::cout << ConsoleStyle::Cyan() << "  --------------------- SELECT SEED --------------------------" << ConsoleStyle::Reset() << "\n\n";
 
     std::cout << "  Planting in Plot "
         << plotId
@@ -1140,7 +1207,7 @@ void ShopRenderer::ShowHarvestSelection(
     const GameData& gameData
 ) const
 {
-    std::cout << "  -------------------- HARVEST CROP --------------------------\n\n";
+    std::cout << ConsoleStyle::Cyan() << "  -------------------- HARVEST CROP --------------------------" << ConsoleStyle::Reset() << "\n\n";
 
     std::cout << "  Select a mature crop to harvest.\n";
     std::cout << "  Harvesting Time: 5 minutes\n\n";
@@ -1207,20 +1274,23 @@ void ShopRenderer::ShowHarvestSelection(
 void ShopRenderer::ShowExitConfirmation() const
 {
     std::cout << "\n  Return to the main menu?\n";
-    std::cout << "  Unsaved progress will be lost.\n\n";
+    std::cout << "  Save to keep your progress, or return without saving.\n";
+    std::cout << "  Saving replaces your previous save slot.\n\n";
 
 
 }
 void ShopRenderer::ShowBrewResult(const Potion& potion, const BrewingResult& result, int instanceId) const
 {
-    std::cout << "  ================= BREW COMPLETE =================\n";
+    std::cout << ConsoleStyle::Cyan() << "  ================= BREW COMPLETE =================" << ConsoleStyle::Reset() << "\n";
     std::cout << "  " << potion.GetName() << "\n\n";
     const char* labels[] = { "Preparation", "Halfway stir", "Final stir", "Recipe accuracy", "Duration accuracy" };
     int scores[] = { result.preparation, result.halfway, result.finalStir, result.recipeAccuracy, result.durationAccuracy };
     for (int i = 0; i < 5; ++i)
         std::cout << "  " << std::left << std::setw(20) << labels[i] << CreateProgressBar(scores[i], 100, 20) << " " << scores[i] << "%\n";
     const char* grade = result.quality >= 95 ? "MASTERWORK" : result.quality >= 85 ? "EXCELLENT" : result.quality >= 70 ? "GOOD" : result.quality >= 50 ? "AVERAGE" : result.quality >= 25 ? "POOR" : "RUINED";
-    std::cout << "\n  FINAL QUALITY: " << result.quality << "% - " << grade << "\n";
+    std::cout << "\n  " << (result.quality >= 85 ? ConsoleStyle::Green() :
+        result.quality >= 50 ? ConsoleStyle::Gold() : ConsoleStyle::Red())
+        << "FINAL QUALITY: " << result.quality << "% - " << grade << ConsoleStyle::Reset() << "\n";
     std::cout << "  Bottle #" << instanceId << " added to Storage.\n";
 }
 
@@ -1239,9 +1309,12 @@ void ShopRenderer::ShowDailyReport(const DaySummary& summary) const
     std::cout << "  Tips:             +" << summary.tipsGold << " G\n";
     std::cout << "  Seed expenses:    -" << summary.seedExpenses << " G ("
         << summary.seedsPurchased << " seeds)\n";
-    std::cout << "  Net cash change:   " << std::showpos << summary.GetNetGold()
-        << std::noshowpos << " G\n";
-    std::cout << "  Closing balance:   " << summary.closingGold << " G\n";
+    std::cout << "  Upgrade expenses: -" << summary.upgradeExpenses << " G ("
+        << summary.upgradesPurchased << " upgrades)\n";
+    std::cout << "  Net cash change:   " << (summary.GetNetGold() >= 0 ? ConsoleStyle::Green() : ConsoleStyle::Red())
+        << std::showpos << summary.GetNetGold() << std::noshowpos << " G" << ConsoleStyle::Reset() << "\n";
+    std::cout << "  Closing balance:   " << ConsoleStyle::Gold() << summary.closingGold
+        << " G" << ConsoleStyle::Reset() << "\n";
 
     std::cout << "  ------------------------------------------------------------\n";
     std::cout << "  CUSTOMER SERVICE\n";
@@ -1266,12 +1339,15 @@ void ShopRenderer::ShowDailyReport(const DaySummary& summary) const
     std::cout << "  SHOP PROGRESSION\n";
     std::cout << "  Reputation: " << summary.openingReputation << " -> "
         << summary.closingReputation << " ("
-        << std::showpos << summary.GetReputationChange() << std::noshowpos << ")\n";
+        << (summary.GetReputationChange() >= 0 ? ConsoleStyle::Green() : ConsoleStyle::Red())
+        << std::showpos << summary.GetReputationChange() << std::noshowpos
+        << ConsoleStyle::Reset() << ")\n";
     std::cout << "  Shop level: " << summary.openingLevel << " -> "
         << summary.closingLevel << "\n";
     if (summary.closingLevel > summary.openingLevel)
     {
-        std::cout << "  New shop level unlocked!\n";
+        std::cout << "  " << ConsoleStyle::Green() << "New shop level unlocked!"
+            << ConsoleStyle::Reset() << "\n";
     }
     std::cout << "  ============================================================\n";
     std::cout << "  Next day: 7 AM | Crops grow; brewing pauses overnight.\n";
@@ -1284,7 +1360,7 @@ void ShopRenderer::ShowDemandForecast(const DemandForecast& forecast,
     const GameData& gameData, const Inventory& inventory,
     int shopLevel, bool tomorrow) const
 {
-    std::cout << "  -------------------- DEMAND FORECAST -----------------------\n";
+    std::cout << ConsoleStyle::Cyan() << "  -------------------- DEMAND FORECAST -----------------------" << ConsoleStyle::Reset() << "\n";
     std::cout << "  " << (tomorrow ? "TOMORROW" : "TODAY")
         << " - DAY " << forecast.GetDay() << "\n";
     std::cout << "  Featured recipes are more likely, not guaranteed.\n";
@@ -1302,8 +1378,8 @@ void ShopRenderer::ShowDemandForecast(const DemandForecast& forecast,
         }
 
         found = true;
-        std::cout << "  " << potion->GetRarityName() << ": " << potion->GetName()
-            << " (" << forecast.GetRarityShare(*potion, gameData.GetPotions())
+        std::cout << "  " << potion->GetRarityName() << ": " << ConsoleStyle::Green()
+            << potion->GetName() << ConsoleStyle::Reset() << " (" << forecast.GetRarityShare(*potion, gameData.GetPotions())
             << "% of tier)\n";
 
         // Calculate how many complete recipes the current raw stock supports.
@@ -1343,4 +1419,73 @@ void ShopRenderer::ShowDemandForecast(const DemandForecast& forecast,
     std::cout << "  Ingredient estimates are per recipe, not combined.\n";
     std::cout << "  New tiers appear as your shop level increases.\n";
     std::cout << "  Viewing forecasts does not advance time.\n";
+}
+
+// ========================================
+// SHOP UPGRADE DISPLAY
+// ========================================
+void ShopRenderer::ShowUpgradeDetails(const UpgradeDefinition* upgrade,
+    const UpgradeManager& upgrades, int shopLevel, int gold,
+    bool canSpendTime) const
+{
+    std::cout << ConsoleStyle::Cyan() << "  ---------------------- SHOP UPGRADES ----------------------" << ConsoleStyle::Reset() << "\n";
+    std::cout << "  Owned: " << upgrades.GetOwnedUpgrades().size() << " / "
+        << UpgradeManager::GetDefinitions().size() << "\n";
+    std::cout << "  Automated QTE score: " << UpgradeManager::AUTOMATED_SCORE
+        << "%\n";
+    std::cout << "  Upgrades are permanent; each covers one rarity only.\n";
+    std::cout << "  ------------------------------------------------------------\n";
+
+    if (upgrade == nullptr)
+    {
+        std::cout << "  Select an upgrade to see its benefits and requirements.\n";
+        return;
+    }
+
+    std::cout << "  " << upgrade->name << "\n";
+    std::cout << "  " << upgrade->description << "\n";
+    std::cout << "  Required shop level: " << upgrade->requiredLevel << "\n";
+
+    if (upgrades.IsOwned(upgrade->id))
+    {
+        std::cout << "  Status: OWNED - "
+            << (upgrades.IsEnabled(upgrade->id) ? "AUTOMATIC" : "MANUAL")
+            << "\n";
+        std::cout << "  Enter to toggle automation for free.\n";
+    }
+    else
+    {
+        std::cout << "  Purchase price: " << upgrade->price << " G\n";
+        std::cout << "  Gold available: " << gold << " G\n";
+        std::cout << "  Installation time: " << UpgradeManager::PURCHASE_TIME
+            << " minutes\n";
+
+        if (shopLevel < upgrade->requiredLevel)
+            std::cout << "  Status: " << ConsoleStyle::Gold() << "LOCKED - increase shop level." << ConsoleStyle::Reset() << "\n";
+        else if (gold < upgrade->price)
+            std::cout << "  Status: " << ConsoleStyle::Red() << "NOT ENOUGH GOLD" << ConsoleStyle::Reset() << "\n";
+        else if (!canSpendTime)
+            std::cout << "  Status: NOT ENOUGH TIME TODAY\n";
+        else
+        {
+            std::cout << "  Status: " << ConsoleStyle::Green() << "AVAILABLE" << ConsoleStyle::Reset() << "\n";
+            std::cout << "  Gold after purchase: " << gold - upgrade->price << " G\n";
+        }
+    }
+
+    std::cout << "  ------------------------------------------------------------\n";
+    std::cout << "  You still choose when to add, stir and bottle.\n";
+    std::cout << "  Recipe accuracy and brewing-time penalties still apply.\n";
+}
+
+void ShopRenderer::ShowUpgradeReceipt(const UpgradeDefinition& upgrade,
+    const UpgradePurchaseResult& result) const
+{
+    std::cout << ConsoleStyle::Cyan() << "  ================= UPGRADE PURCHASED =================" << ConsoleStyle::Reset() << "\n";
+    std::cout << "  " << upgrade.name << "\n";
+    std::cout << "  " << upgrade.description << "\n";
+    std::cout << "  Paid: " << result.totalCost << " G\n";
+    std::cout << "  Remaining gold: " << result.goldRemaining << " G\n";
+    std::cout << "  " << UpgradeManager::PURCHASE_TIME << " minutes have passed.\n";
+    std::cout << "  Automation enabled. Toggle it in Shop Upgrades.\n";
 }

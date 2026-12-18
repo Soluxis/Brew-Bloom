@@ -13,6 +13,8 @@ struct InventoryItem
 class Inventory
 {
 private:
+    friend class SaveManager;
+
     std::vector<InventoryItem> mItems;
     std::vector<PotionInstance> mPotions;
     std::vector<int> mValidPotionIds;

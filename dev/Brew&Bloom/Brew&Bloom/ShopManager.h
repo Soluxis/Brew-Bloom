@@ -9,6 +9,8 @@
 #include "ReputationManager.h"
 #include "SeedSupplier.h"
 #include "DailyReport.h"
+#include "UpgradeManager.h"
+#include "SaveManager.h"
 #include <functional>
 
 enum class Station { Counter, Garden, Brewing, Storage };
@@ -25,6 +27,7 @@ private:
     OrderUpdateResult mRecentOrderUpdate;
     ReputationManager mReputation;
     DailyReport mDailyReport;
+    UpgradeManager mUpgrades;
     int mRecentDepartureReputation = 0;
     static constexpr int DAY_START = 420;
     static constexpr int SHOP_OPEN = 480;
@@ -41,6 +44,8 @@ private:
 
     void MainMenu();
     void StartNewGame();
+    bool SaveGame();
+    void ContinueGame();
     void ShopLoop();
     bool HandleEndOfDay();
     void StartNextDay();
@@ -62,13 +67,13 @@ private:
     bool HasFulfillableOrder() const;
     void ServeCustomer();
     void PurchaseSeeds();
+    void ViewShopUpgrades();
     void ViewDemandForecast(bool tomorrow = false);
     void SelectRecipe();
     void AddBrewingIngredient();
-    void StartBrew();
     void StirBrew();
     void BottleBrew();
-    int RunStirQTE(const Potion& potion);
+    int ResolveTimingScore(const Potion& potion);
     void InspectPotions();
     void DiscardBrew();
     void InspectIngredient();

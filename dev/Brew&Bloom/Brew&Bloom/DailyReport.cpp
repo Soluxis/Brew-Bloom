@@ -71,6 +71,15 @@ void DailyReport::RecordPurchase(const SeedPurchaseResult& purchase)
     mSummary.seedsPurchased += purchase.quantity;
 }
 
+void DailyReport::RecordUpgradePurchase(const UpgradePurchaseResult& purchase)
+{
+    if (mClosed || purchase.id == UpgradeId::None || purchase.totalCost <= 0)
+        return;
+
+    mSummary.upgradeExpenses += purchase.totalCost;
+    ++mSummary.upgradesPurchased;
+}
+
 void DailyReport::RecordOrderUpdate(const OrderUpdateResult& update)
 {
     if (mClosed) { return; }

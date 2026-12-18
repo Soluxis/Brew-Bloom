@@ -35,6 +35,8 @@ struct OrderUpdateResult
 class OrderManager
 {
 private:
+    friend class SaveManager;
+
     std::vector<Customer> mCustomers;
     int mNextCustomerId;
     int mNextArrivalTime;

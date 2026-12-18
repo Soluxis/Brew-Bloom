@@ -2,12 +2,14 @@
 #include "InputManager.h"
 #include "GridMenu.h"
 #include "QuickTimeEvent.h"
+#include "ConsoleStyle.h"
 #include <iostream>
 #include <string>
 #include <algorithm>
 #include <sstream>
 #include <vector>
 #include <limits>
+#include <utility>
 
 // ========================================
 // HORIZONTAL CONSOLE LAYOUT
@@ -70,15 +72,16 @@ namespace
         std::size_t leftWidth = 64;
         for (const std::string& line : left)
         {
-            leftWidth = std::max(leftWidth, line.size());
+            leftWidth = (std::max)(leftWidth, ConsoleStyle::VisibleWidth(line));
         }
         const std::size_t rows = std::max(left.size(), right.size());
         for (std::size_t i = 0; i < rows; ++i)
         {
             const std::string line = i < left.size() ? left[i] : "";
-            std::cout << line << std::string(leftWidth - line.size(), ' ')
-                << " | ";
-            if (i < right.size()) { std::cout << right[i]; }
+            std::cout << line << ConsoleStyle::Reset()
+                << std::string(leftWidth - ConsoleStyle::VisibleWidth(line), ' ')
+                << ConsoleStyle::Dim() << " | " << ConsoleStyle::Reset();
+            if (i < right.size()) { std::cout << right[i] << ConsoleStyle::Reset(); }
             std::cout << '\n';
         }
     }
@@ -100,6 +103,7 @@ ShopManager::ShopManager()
 // ========================================
 void ShopManager::Run()
 {
+    ConsoleStyle::Initialize();
     MainMenu();
 }
 
@@ -166,14 +170,17 @@ int ShopManager::RunMenu(Menu& menu,
 // ========================================
 void ShopManager::MainMenu()
 {
-    Menu menu;
-    menu.AddOption(1, "New Game");
-    menu.AddOption(2, "Continue Game", false);
-    menu.AddOption(3, "How to Play");
-    menu.AddOption(0, "Exit");
     bool running = true;
     while (running)
     {
+        // Rebuild after returning from a game so Continue reflects new saves.
+        Menu menu;
+        menu.AddOption(1, "[+] New Game");
+        menu.AddOption(2, "[>] Continue Game",
+            SaveManager::HasSave(SaveManager::DEFAULT_FILENAME));
+        menu.AddOption(3, "[?] How to Play");
+        menu.AddOption(0, "[<] Exit");
+
         int choice = RunMenu(menu, [this]()
             {
                 mRenderer.ShowMainMenu();
@@ -181,6 +188,7 @@ void ShopManager::MainMenu()
         switch (choice)
         {
         case 1: StartNewGame(); break;
+        case 2: ContinueGame(); break;
         case 3:
             mRenderer.ClearScreen();
             mRenderer.ShowHowToPlay();
@@ -201,6 +209,7 @@ void ShopManager::StartNewGame()
     mGold = 100;
     mDay = 1;
     mReputation.Reset();
+    mUpgrades.Reset();
     mRecentDepartureReputation = 0;
     mCurrentTime = DAY_START;
     mCurrentStation = Station::Counter;
@@ -215,6 +224,70 @@ void ShopManager::StartNewGame()
     mInventory.AddSeeds(3, 2);
     mDailyReport.BeginDay(mDay, mGold, mReputation.GetReputation(),
         mReputation.GetShopLevel());
+    ShopLoop();
+}
+
+// ========================================
+// SAVE AND LOAD
+// ========================================
+bool ShopManager::SaveGame()
+{
+    SavedGame snapshot;
+    snapshot.day = mDay;
+    snapshot.currentTime = mCurrentTime;
+    snapshot.gold = mGold;
+    snapshot.station = static_cast<int>(mCurrentStation);
+    snapshot.inventory = mInventory;
+    snapshot.garden = mGarden;
+    snapshot.brewing = mBrewing;
+    snapshot.orders = mOrders;
+    snapshot.reputation = mReputation;
+    snapshot.report = mDailyReport;
+    snapshot.upgrades = mUpgrades;
+
+    std::string error;
+    bool saved = SaveManager::Save(snapshot, mGameData,
+        SaveManager::DEFAULT_FILENAME, error);
+    mRenderer.ClearScreen();
+    mRenderer.ShowShopHeader(mDay, mCurrentTime, mReputation, mGold);
+    mRenderer.ShowMessage(saved ? "Game saved successfully." :
+        "Unable to save: " + error);
+    InputManager::WaitForEnter();
+    return saved;
+}
+
+void ShopManager::ContinueGame()
+{
+    SavedGame snapshot;
+    std::string error;
+    if (!SaveManager::Load(SaveManager::DEFAULT_FILENAME, mGameData,
+        snapshot, error))
+    {
+        mRenderer.ClearScreen();
+        mRenderer.ShowMessage("Unable to load: " + error);
+        InputManager::WaitForEnter();
+        return;
+    }
+
+    mDay = snapshot.day;
+    mCurrentTime = snapshot.currentTime;
+    mGold = snapshot.gold;
+    mCurrentStation = static_cast<Station>(snapshot.station);
+    mInventory = std::move(snapshot.inventory);
+    mGarden = std::move(snapshot.garden);
+    mBrewing = std::move(snapshot.brewing);
+    // Older saves may contain a complete recipe still waiting for Start Brewing.
+    const Potion* loadedRecipe = mGameData.GetPotion(mBrewing.GetPotionId());
+    if (loadedRecipe != nullptr) { mBrewing.StartWhenReady(*loadedRecipe); }
+    mOrders = std::move(snapshot.orders);
+    mReputation = snapshot.reputation;
+    mDailyReport = snapshot.report;
+    mUpgrades = std::move(snapshot.upgrades);
+
+    // Old transient arrival notifications don't affect gameplay.
+    mRecentOrderUpdate = OrderUpdateResult{};
+    mRecentDepartureReputation = 0;
+
     ShopLoop();
 }
 
@@ -240,18 +313,19 @@ void ShopManager::ShopLoop()
         bool atStorage = mCurrentStation == Station::Storage;
 
         Menu menu;
-        menu.AddOption(1, "Counter", mCurrentStation != Station::Counter);
-        menu.AddOption(2, "Garden", !atGarden);
-        menu.AddOption(3, "Brewing", mCurrentStation != Station::Brewing);
-        menu.AddOption(4, "Storage", !atStorage);
-        menu.AddOption(5, "Wait (up to 10 minutes)", mCurrentTime < DAY_END);
-        menu.AddOption(17, "Demand Forecast");
-        menu.AddOption(16, "Seed Supplier (5 min per purchase)",
+        menu.AddOption(1, "[=] Counter", mCurrentStation != Station::Counter);
+        menu.AddOption(2, "[+] Garden", !atGarden);
+        menu.AddOption(3, "[~] Brewing", mCurrentStation != Station::Brewing);
+        menu.AddOption(4, "[#] Storage", !atStorage);
+        menu.AddOption(17, "[?] Forecast (Today/Tomorrow)");
+        menu.AddOption(5, "[..] Wait (up to 10 minutes)", mCurrentTime < DAY_END);
+        menu.AddOption(18, "[^] Shop Upgrades");
+        menu.AddOption(16, "[$] Seed Supplier (5 min per purchase)",
             CanAdvanceTime(SeedSupplier::PURCHASE_TIME));
 
         if (atCounter)
         {
-            menu.AddOption(15, "Serve Customer (5 min)",
+            menu.AddOption(15, "[>] Serve Customer (5 min)",
                 HasFulfillableOrder());
         }
         else if (atGarden)
@@ -263,28 +337,31 @@ void ShopManager::ShopLoop()
             bool canHarvest = CanAdvanceTime(HARVEST_TIME) &&
                 mGarden.GetMaturePlotCount(mGameData) > 0;
 
-            menu.AddOption(6, "Plant Seed (5 minutes)", canPlant);
-            menu.AddOption(7, "Harvest Crop (5 minutes)", canHarvest);
+            menu.AddOption(6, "[+] Plant Seed (5 min)", canPlant);
+            menu.AddOption(7, "[v] Harvest Crop (5 min)", canHarvest);
         }
         else if (atBrewing)
         {
             BrewingState state = mBrewing.GetState();
-            menu.AddOption(8, "Select Recipe", state == BrewingState::Idle);
-            menu.AddOption(9, "Add Ingredient (5 min)", state == BrewingState::Preparing && CanAdvanceTime(5) && mInventory.GetTotalIngredients() > 0);
-            menu.AddOption(10, "Start Brewing", state == BrewingState::Preparing && !mBrewing.GetContents().empty() && mCurrentTime < DAY_END);
+            menu.AddOption(8, "[?] Select Recipe", state == BrewingState::Idle);
+            menu.AddOption(9, "[+] Add Ingredient (5 min)", state == BrewingState::Preparing && CanAdvanceTime(5) && mInventory.GetTotalIngredients() > 0);
             const Potion* target = mGameData.GetPotion(mBrewing.GetPotionId());
-            menu.AddOption(12, "Stir Potion", target && mBrewing.CanStir(*target));
-            menu.AddOption(13, "Bottle Potion (5 min)", target && mBrewing.CanBottle(*target) && CanAdvanceTime(5));
-            menu.AddOption(11, "Discard Brew", state != BrewingState::Idle);
+            bool automatic = target && mUpgrades.GetTimingScore(target->GetRarity()) >= 0;
+            menu.AddOption(12, automatic ? "[~] Stir Potion [AUTO]" : "[~] Stir Potion",
+                target && mBrewing.CanStir(*target));
+            menu.AddOption(13, automatic ? "[o] Bottle Potion (5 min) [AUTO]" :
+                "[o] Bottle Potion (5 min)", target && mBrewing.CanBottle(*target) && CanAdvanceTime(5));
+            menu.AddOption(11, "[x] Discard Brew", state != BrewingState::Idle);
         }
         else if (atStorage)
         {
-            menu.AddOption(6, "Inspect Ingredient",
+            menu.AddOption(6, "[i] Inspect Ingredient",
                 mInventory.GetTotalSeeds() > 0 || mInventory.GetTotalIngredients() > 0);
-            menu.AddOption(14, "View Finished Potions", mInventory.GetTotalPotions() > 0);
+            menu.AddOption(14, "[#] View Finished Potions", mInventory.GetTotalPotions() > 0);
         }
 
-        menu.AddOption(0, "Return to Main Menu");
+        menu.AddOption(19, "[S] Save Game");
+        menu.AddOption(0, "[<] Return to Main Menu");
 
         int choice = RunMenu(menu, [this]()
             {
@@ -320,7 +397,6 @@ void ShopManager::ShopLoop()
                 break;
             case 8: if (atBrewing) SelectRecipe(); break;
             case 9: if (atBrewing) AddBrewingIngredient(); break;
-            case 10: if (atBrewing) StartBrew(); break;
             case 11: if (atBrewing) DiscardBrew(); break;
             case 12: if (atBrewing) StirBrew(); break;
             case 13: if (atBrewing) BottleBrew(); break;
@@ -328,6 +404,8 @@ void ShopManager::ShopLoop()
             case 15: if (atCounter) ServeCustomer(); break;
             case 16: PurchaseSeeds(); break;
             case 17: ViewDemandForecast(); break;
+            case 18: ViewShopUpgrades(); break;
+            case 19: SaveGame(); break;
             case 0:
                 if (ConfirmReturnToMenu()) { playing = false; }
                 break;
@@ -341,13 +419,17 @@ void ShopManager::ShopLoop()
 bool ShopManager::ConfirmReturnToMenu()
 {
     Menu confirmation;
-    confirmation.AddOption(0, "No, continue playing");
-    confirmation.AddOption(1, "Yes, return to main menu");
+    confirmation.AddOption(0, "[<] Keep Playing");
+    confirmation.AddOption(1, "[S] Save & Return to Main Menu");
+    confirmation.AddOption(2, "[x] Return Without Saving");
 
-    return RunMenu(confirmation, [this]()
+    int choice = RunMenu(confirmation, [this]()
         {
             mRenderer.ShowExitConfirmation();
-        }, 0) == 1;
+        }, 0);
+
+    if (choice == 1) { return SaveGame(); }
+    return choice == 2;
 }
 
 bool ShopManager::HandleEndOfDay()
@@ -357,9 +439,10 @@ bool ShopManager::HandleEndOfDay()
         mReputation.GetShopLevel());
 
     Menu menu;
-    menu.AddOption(1, "Start Day " + std::to_string(mDay + 1));
-    menu.AddOption(2, "View Tomorrow's Forecast");
-    menu.AddOption(0, "Return to Main Menu");
+    menu.AddOption(1, "[>] Start Day " + std::to_string(mDay + 1));
+    menu.AddOption(2, "[?] View Tomorrow's Forecast");
+    menu.AddOption(3, "[S] Save Game");
+    menu.AddOption(0, "[<] Return to Main Menu");
 
     while (true)
     {
@@ -382,6 +465,8 @@ bool ShopManager::HandleEndOfDay()
                 ViewDemandForecast(true);
                 continue;
             }
+
+            if (choice == 3) { SaveGame(); continue; }
 
             if (ConfirmReturnToMenu()) { return false; }
     }
@@ -419,9 +504,9 @@ void ShopManager::ViewDemandForecast(bool tomorrow)
     while (true)
     {
         Menu menu;
-        menu.AddOption(1, tomorrow ? "View Today's Forecast" :
-            "View Tomorrow's Forecast");
-        menu.AddOption(0, "Back");
+        menu.AddOption(1, tomorrow ? "[?] View Today's Forecast" :
+            "[?] View Tomorrow's Forecast");
+        menu.AddOption(0, "[<] Back");
 
         int choice = RunMenu(menu, [this]()
             {
@@ -620,6 +705,110 @@ void ShopManager::ServeCustomer()
 }
 
 // ========================================
+// SHOP UPGRADES
+// ========================================
+void ShopManager::ViewShopUpgrades()
+{
+    while (mCurrentTime < DAY_END)
+    {
+        Menu menu;
+        int level = mReputation.GetShopLevel();
+
+        for (const UpgradeDefinition& upgrade : UpgradeManager::GetDefinitions())
+        {
+            std::string label = upgrade.name;
+            if (mUpgrades.IsOwned(upgrade.id))
+            {
+                label += mUpgrades.IsEnabled(upgrade.id) ?
+                    " [AUTO]" : " [MANUAL]";
+            }
+            else
+            {
+                label += " - " + std::to_string(upgrade.price) + " G";
+                if (level < upgrade.requiredLevel)
+                    label += " [Level " + std::to_string(upgrade.requiredLevel) + "]";
+                else if (mGold < upgrade.price)
+                    label += " [Need gold]";
+                else if (!CanAdvanceTime(UpgradeManager::PURCHASE_TIME))
+                    label += " [Shop closing]";
+            }
+
+            // Keep every row inspectable, including locked upgrades.
+            menu.AddOption(static_cast<int>(upgrade.id), label);
+        }
+        menu.AddOption(0, "[<] Return to Station");
+
+        int choice = RunMenu(menu, [this]()
+            {
+                mRenderer.ShowShopHeader(mDay, mCurrentTime, mReputation, mGold);
+                mRenderer.ShowOrderNotifications(mOrders, mRecentOrderUpdate,
+                    mCurrentTime, true, mRecentDepartureReputation);
+            }, 0, [this](int selected)
+                {
+                    mRenderer.ShowUpgradeDetails(
+                        UpgradeManager::GetDefinition(static_cast<UpgradeId>(selected)),
+                        mUpgrades, mReputation.GetShopLevel(), mGold,
+                        CanAdvanceTime(UpgradeManager::PURCHASE_TIME));
+                }, true, false);
+
+            if (choice == 0) { return; }
+
+            UpgradeId id = static_cast<UpgradeId>(choice);
+            const UpgradeDefinition* upgrade = UpgradeManager::GetDefinition(id);
+            if (upgrade == nullptr) { continue; }
+
+            if (mUpgrades.IsOwned(id))
+            {
+                // Owned upgrades can be toggled without gold or time cost.
+                mUpgrades.SetEnabled(id, !mUpgrades.IsEnabled(id));
+                continue;
+            }
+
+            if (!CanAdvanceTime(UpgradeManager::PURCHASE_TIME) ||
+                !mUpgrades.CanPurchase(id, mReputation.GetShopLevel(), mGold))
+            {
+                mRenderer.ShowMessage("This upgrade is currently unavailable.");
+                InputManager::WaitForEnter();
+                continue;
+            }
+
+            Menu confirm;
+            confirm.AddOption(0, "Cancel Purchase");
+            confirm.AddOption(1, "Buy for " + std::to_string(upgrade->price) + " G");
+            int buy = RunMenu(confirm, [this]()
+                {
+                    mRenderer.ShowShopHeader(mDay, mCurrentTime, mReputation, mGold);
+                }, 0, [this, upgrade](int)
+                    {
+                        mRenderer.ShowUpgradeDetails(upgrade, mUpgrades,
+                            mReputation.GetShopLevel(), mGold,
+                            CanAdvanceTime(UpgradeManager::PURCHASE_TIME));
+                    }, true, false);
+
+                if (buy != 1) { continue; }
+
+                UpgradePurchaseResult result;
+                if (!CanAdvanceTime(UpgradeManager::PURCHASE_TIME) ||
+                    !mUpgrades.Purchase(id, mReputation.GetShopLevel(), mGold, result))
+                {
+                    mRenderer.ShowMessage("Purchase failed. No gold was spent.");
+                    InputManager::WaitForEnter();
+                    continue;
+                }
+
+                mDailyReport.RecordUpgradePurchase(result);
+                AdvanceTime(UpgradeManager::PURCHASE_TIME);
+
+                mRenderer.ClearScreen();
+                mRenderer.ShowShopHeader(mDay, mCurrentTime, mReputation, mGold);
+                mRenderer.ShowUpgradeReceipt(*upgrade, result);
+                mRenderer.ShowOrderNotifications(mOrders, mRecentOrderUpdate,
+                    mCurrentTime, true, mRecentDepartureReputation);
+                InputManager::WaitForEnter();
+    }
+}
+
+// ========================================
 // SEED SUPPLIER
 // ========================================
 void ShopManager::PurchaseSeeds()
@@ -658,7 +847,7 @@ void ShopManager::PurchaseSeeds()
             seeds.AddOption(ingredient.GetId(), label, maximum > 0);
         }
 
-        seeds.AddOption(0, "Return to Station");
+        seeds.AddOption(0, "[<] Return to Station");
 
         int ingredientId = RunMenu(seeds, [this]()
             {
@@ -1055,7 +1244,10 @@ void ShopManager::AddBrewingIngredient()
     {
         int id = ingredient.GetId();
         int quantity = mInventory.GetIngredientQuantity(id);
-        menu.AddOption(id, ingredient.GetName() + " (" + std::to_string(quantity) + ")", quantity > 0);
+        std::string label = ingredient.GetName() + " (" + std::to_string(quantity) + ")";
+        if (mUpgrades.GetPreparationScore(ingredient.GetRarity()) >= 0)
+            label += " [AUTO]";
+        menu.AddOption(id, label, quantity > 0);
     }
     int id = RunMenu(menu, [this]()
         {
@@ -1076,23 +1268,32 @@ void ShopManager::AddBrewingIngredient()
         }
         mRenderer.ClearScreen();
         mRenderer.ShowMessage("PREPARING " + ingredient->GetName());
-        int score = QuickTimeEvent::RunDirectionalQTE(length, 5.0f);
+        int score = mUpgrades.GetPreparationScore(ingredient->GetRarity());
+        bool automated = score != UpgradeManager::MANUAL_SCORE;
+        if (!automated)
+            score = QuickTimeEvent::RunDirectionalQTE(length, 5.0f);
+
         if (mBrewing.AddIngredient(id, mInventory, score))
         {
             AdvanceTime(5);
-            mRenderer.ShowMessage("Preparation score: " + std::to_string(score) + "%");
+            mRenderer.ShowMessage(std::string(automated ?
+                "Automatic preparation score: " : "Preparation score: ") +
+                std::to_string(score) + "%");
+
+            // Preparation takes five minutes; the brewing timer starts AFTER it.
+            const Potion* recipe = mGameData.GetPotion(mBrewing.GetPotionId());
+            if (recipe != nullptr && mBrewing.StartWhenReady(*recipe))
+            {
+                mRenderer.ShowMessage(ConsoleStyle::Paint(
+                    "Brew started! Return at the halfway mark to stir.",
+                    ConsoleStyle::Green()));
+                if (!mBrewing.MatchesRecipe(*recipe))
+                    mRenderer.ShowMessage(ConsoleStyle::Paint(
+                        "Recipe mismatch: final quality will be reduced.",
+                        ConsoleStyle::Gold()));
+            }
             InputManager::WaitForEnter();
         }
-}
-
-void ShopManager::StartBrew()
-{
-    if (mCurrentTime >= DAY_END) return;
-    if (mBrewing.StartBrewing())
-    {
-        mRenderer.ShowMessage("Brew started! Return at the halfway mark to stir.");
-        InputManager::WaitForEnter();
-    }
 }
 
 void ShopManager::DiscardBrew()
@@ -1112,16 +1313,26 @@ void ShopManager::StirBrew()
 {
     const Potion* potion = mGameData.GetPotion(mBrewing.GetPotionId());
     if (!potion || !mBrewing.CanStir(*potion)) return;
-    int score = RunStirQTE(*potion);
+    int score = ResolveTimingScore(*potion);
     if (mBrewing.RecordHalfwayStir(*potion, score))
     {
-        mRenderer.ShowMessage("Stirring score: " + std::to_string(mBrewing.GetHalfwayScore()) + "% (after lateness cap)");
+        bool automated = mUpgrades.GetTimingScore(potion->GetRarity()) >= 0;
+        mRenderer.ShowMessage(std::string(automated ? "Automatic stirring score: " :
+            "Stirring score: ") + std::to_string(mBrewing.GetHalfwayScore()) +
+            "% (after lateness cap)");
         InputManager::WaitForEnter();
     }
 }
 
-int ShopManager::RunStirQTE(const Potion& potion)
+int ShopManager::ResolveTimingScore(const Potion& potion)
 {
+    int automatedScore = mUpgrades.GetTimingScore(potion.GetRarity());
+    if (automatedScore != UpgradeManager::MANUAL_SCORE)
+    {
+        mRenderer.ClearScreen();
+        return automatedScore;
+    }
+
     int width = 40;
     float speed = 40.0f;
     switch (potion.GetRarity())
@@ -1146,7 +1357,7 @@ void ShopManager::BottleBrew()
         menu.AddOption(1, "Bottle Anyway");
         if (RunMenu(menu, [this]() { mRenderer.ShowMessage("Incomplete brew: quality will suffer."); }, 0) != 1) return;
     }
-    int score = RunStirQTE(*potion);
+    int score = ResolveTimingScore(*potion);
     BrewingResult result{};
     int id = mBrewing.Bottle(*potion, mInventory, score, result);
     if (id == 0)
@@ -1158,6 +1369,8 @@ void ShopManager::BottleBrew()
     AdvanceTime(5);
     mRenderer.ClearScreen();
     mRenderer.ShowBrewResult(*potion, result, id);
+    if (mUpgrades.GetTimingScore(potion->GetRarity()) >= 0)
+        mRenderer.ShowMessage("Final stirring QTE automated.");
     InputManager::WaitForEnter();
 }
 
