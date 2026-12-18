@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -201,6 +201,9 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="BrewingStation.cpp" />
+    <ClCompile Include="Customer.cpp" />
+    <ClCompile Include="DailyReport.cpp" />
+    <ClCompile Include="DemandForecast.cpp" />
     <ClCompile Include="GameData.cpp" />
     <ClCompile Include="Garden.cpp" />
     <ClCompile Include="GardenPlot.cpp" />
@@ -210,13 +213,22 @@
     <ClCompile Include="main.cpp" />
     <ClCompile Include="InputManager.cpp" />
     <ClCompile Include="Menu.cpp" />
+    <ClCompile Include="OrderManager.cpp" />
     <ClCompile Include="Potion.cpp" />
     <ClCompile Include="QuickTimeEvent.cpp" />
+    <ClCompile Include="ReputationManager.cpp" />
+    <ClCompile Include="SaveManager.cpp" />
+    <ClCompile Include="SeedSupplier.cpp" />
     <ClCompile Include="ShopManager.cpp" />
     <ClCompile Include="ShopRenderer.cpp" />
+    <ClCompile Include="UpgradeManager.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="BrewingStation.h" />
+    <ClInclude Include="ConsoleStyle.h" />
+    <ClInclude Include="Customer.h" />
+    <ClInclude Include="DailyReport.h" />
+    <ClInclude Include="DemandForecast.h" />
     <ClInclude Include="GameData.h" />
     <ClInclude Include="Garden.h" />
     <ClInclude Include="GardenPlot.h" />
@@ -225,11 +237,16 @@
     <ClInclude Include="InputManager.h" />
     <ClInclude Include="Inventory.h" />
     <ClInclude Include="Menu.h" />
+    <ClInclude Include="OrderManager.h" />
     <ClInclude Include="Potion.h" />
     <ClInclude Include="PotionInstance.h" />
     <ClInclude Include="QuickTimeEvent.h" />
+    <ClInclude Include="ReputationManager.h" />
+    <ClInclude Include="SaveManager.h" />
+    <ClInclude Include="SeedSupplier.h" />
     <ClInclude Include="ShopManager.h" />
     <ClInclude Include="ShopRenderer.h" />
+    <ClInclude Include="UpgradeManager.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

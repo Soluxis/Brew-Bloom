@@ -1,4 +1,5 @@
 #include "QuickTimeEvent.h"
+#include "ConsoleStyle.h"
 #include <conio.h>
 #include <chrono>
 #include <thread>
@@ -43,7 +44,13 @@ namespace
     }
     void Frame(const std::string& text)
     {
-        std::cout << '\r' << std::left << std::setw(78) << text << std::flush;
+        static std::size_t previousWidth = 78;
+        std::size_t width = ConsoleStyle::VisibleWidth(text);
+        std::size_t padding = (std::max)(previousWidth, std::size_t(78));
+        std::cout << '\r' << text << ConsoleStyle::Reset()
+            << std::string(padding > width ? padding - width : 0, ' ')
+            << std::flush;
+        previousWidth = width;
     }
     void PauseFrame() { std::this_thread::sleep_for(std::chrono::milliseconds(15)); }
 }
@@ -68,7 +75,9 @@ int QuickTimeEvent::RunDirectionalQTE(int sequenceLength, float timeLimit)
         std::ostringstream line;
         line << "  ";
         for (int i = 0; i < sequenceLength; ++i)
-            line << (i < correct ? "[OK]" : names[sequence[i]]) << ' ';
+            line << (i < correct ? ConsoleStyle::Paint("[OK]", ConsoleStyle::Green()) :
+                i == correct ? ConsoleStyle::Paint(names[sequence[i]], ConsoleStyle::Gold()) :
+                std::string(names[sequence[i]])) << ' ';
         line << " | " << std::fixed << std::setprecision(1) << timeLimit - elapsed << "s";
         Frame(line.str());
         if (_kbhit())
@@ -80,6 +89,15 @@ int QuickTimeEvent::RunDirectionalQTE(int sequenceLength, float timeLimit)
             else if (direction != -1) ++mistakes;
         }
         PauseFrame();
+    }
+    if (correct == sequenceLength)
+    {
+        // Render the final accepted input before leaving the QTE.
+        std::string complete = "  ";
+        for (int i = 0; i < sequenceLength; ++i)
+            complete += ConsoleStyle::Paint("[OK]", ConsoleStyle::Green()) + " ";
+        Frame(complete + " | " + ConsoleStyle::Paint("COMPLETE", ConsoleStyle::Green()));
+        std::this_thread::sleep_for(std::chrono::milliseconds(400));
     }
     std::cout << '\n';
     return std::max(0, static_cast<int>(std::lround(100.0 * correct / sequenceLength)) - 10 * std::min(mistakes, 10));
@@ -111,7 +129,15 @@ int QuickTimeEvent::RunTimingQTE(int targetWidth, float cursorSpeed)
             else if (distance <= halfWidth) bar[i] = '=';
         }
         bar[position] = '|';
-        Frame("  [" + bar + "]");
+        std::string coloredBar = "  [";
+        for (char cell : bar)
+        {
+            const char* color = cell == '|' ? ConsoleStyle::Gold() :
+                cell == 'X' ? ConsoleStyle::Cyan() :
+                cell == '=' ? ConsoleStyle::Green() : ConsoleStyle::Dim();
+            coloredBar += ConsoleStyle::Paint(std::string(1, cell), color);
+        }
+        Frame(coloredBar + "]");
         if (_kbhit())
         {
             int key = ReadKey();

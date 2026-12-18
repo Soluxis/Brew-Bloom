@@ -17,6 +17,8 @@ struct BrewingResult
 class BrewingStation
 {
 private:
+    friend class SaveManager;
+
     BrewingState mState = BrewingState::Idle;
     int mPotionId = 0;
     std::vector<RecipeIngredient> mContents;
@@ -28,6 +30,9 @@ public:
     bool SelectRecipe(int potionId, const GameData& gameData);
     bool AddIngredient(int ingredientId, Inventory& inventory, int score);
     bool StartBrewing();
+    bool StartWhenReady(const Potion& potion);
+    long long GetAddedIngredientCount() const;
+    static long long GetRequiredIngredientCount(const Potion& potion);
     void Reset();
     void Update(int minutes);
     int GetElapsedMinutes() const;
